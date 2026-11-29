@@ -114,8 +114,7 @@ export const PlanSlotsSection = observer(
 
     const missionVersion = selectedGame?.missionVersion;
     const primaryTitle =
-      getInGameSideName(primarySide, missionVersion) ??
-      (secondarySlots.length > 0 ? 'Основна сторона' : 'Сторона');
+      getInGameSideName(primarySide, missionVersion) ?? (secondarySlots.length > 0 ? 'Основна сторона' : 'Сторона');
     const secondaryTitle = getInGameSideName(secondarySide, missionVersion) ?? 'Союзна сторона';
 
     const activeSlots = secondarySide && activeSide === secondarySide ? secondarySlots : primarySlots;
@@ -140,10 +139,7 @@ export const PlanSlotsSection = observer(
         width={size === 'sm' ? 20 : 24}
         height={size === 'sm' ? 20 : 24}
         alt={squad.tag}
-        className={cn(
-          'shrink-0 rounded-full object-cover ring-1 ring-black/60',
-          size === 'sm' ? 'size-5' : 'size-6',
-        )}
+        className={cn('shrink-0 rounded-full object-cover ring-1 ring-black/60', size === 'sm' ? 'size-5' : 'size-6')}
         unoptimized={!model.squadsById[squad.id]?.logo?.url?.startsWith('https')}
       />
     );
@@ -192,12 +188,8 @@ export const PlanSlotsSection = observer(
         ? model.getSlotNazvaDraft(slot)
         : [slot.name, slot.weaponry].filter(Boolean).join(' | ');
       const nazvaDisplay = MissionModel.stripRoleNamePrefix(nazvaRaw);
-      const spawnValue = canEditCommanderFields
-        ? model.getSlotTextDraft(slot, 'spawnPoint')
-        : (slot.spawnPoint ?? '');
-      const commentValue = canEditCommanderFields
-        ? model.getSlotTextDraft(slot, 'comment')
-        : (slot.comment ?? '');
+      const spawnValue = canEditCommanderFields ? model.getSlotTextDraft(slot, 'spawnPoint') : (slot.spawnPoint ?? '');
+      const commentValue = canEditCommanderFields ? model.getSlotTextDraft(slot, 'comment') : (slot.comment ?? '');
 
       return (
         <div
@@ -210,55 +202,56 @@ export const PlanSlotsSection = observer(
           <button
             type="button"
             onClick={() => toggleSlotExpanded(slot.id)}
-            className="flex w-full cursor-pointer items-center gap-3 px-2.5 py-2.5 text-left transition-colors hover:bg-white/5">
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            className="flex w-full cursor-pointer flex-col gap-1 px-2.5 py-2.5 text-left transition-colors hover:bg-white/5">
+            <span className="flex w-full items-center gap-3">
               <span
                 title={slot.slotNumber}
                 className={cn(
-                  'truncate text-base font-bold leading-tight',
+                  'min-w-0 flex-1 break-words text-base font-bold leading-tight',
                   isTaken ? 'text-lime-400' : 'text-zinc-400',
                 )}>
                 {slot.slotNumber}
               </span>
-              <span
-                title={nazvaDisplay}
-                className="truncate text-base font-semibold leading-tight tracking-tight text-zinc-100">
-                {nazvaDisplay || '—'}
+
+              <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+                {isTaken ? (
+                  <>
+                    {renderOverlappingSquads(slot.assignedSquads)}
+                    <span className="hidden max-w-40 truncate text-xs font-medium text-lime-200 sm:inline">
+                      {joinSquadTags(slot.assignedSquads)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="hidden text-xs text-zinc-600 sm:inline">Вільно</span>
+                )}
+
+                {isTaken && wantedSquads.length > 0 && <span className="h-5 w-px shrink-0 bg-white/25" aria-hidden />}
+
+                {renderOverlappingSquads(wantedSquads)}
               </span>
-            </span>
 
-            <span className="flex min-w-0 shrink-0 items-center gap-1.5">
-              {isTaken ? (
-                <>
-                  {renderOverlappingSquads(slot.assignedSquads)}
-                  <span className="hidden max-w-40 truncate text-xs font-medium text-lime-200 sm:inline">
-                    {joinSquadTags(slot.assignedSquads)}
-                  </span>
-                </>
+              <span
+                className={cn(
+                  'flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums',
+                  isTaken
+                    ? 'border-lime-400/40 bg-lime-950/50 text-lime-100'
+                    : 'border-white/15 bg-black/50 text-zinc-200',
+                )}>
+                {slotCountDisplay}
+              </span>
+
+              {isExpanded ? (
+                <ChevronUpIcon className="size-3.5 shrink-0 text-zinc-500" />
               ) : (
-                <span className="hidden text-xs text-zinc-600 sm:inline">Вільно</span>
+                <ChevronDownIcon className="size-3.5 shrink-0 text-zinc-500" />
               )}
-
-              {isTaken && wantedSquads.length > 0 && (
-                <span className="h-5 w-px shrink-0 bg-white/25" aria-hidden />
-              )}
-
-              {renderOverlappingSquads(wantedSquads)}
             </span>
 
             <span
-              className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums',
-                isTaken ? 'border-lime-400/40 bg-lime-950/50 text-lime-100' : 'border-white/15 bg-black/50 text-zinc-200',
-              )}>
-              {slotCountDisplay}
+              title={nazvaDisplay}
+              className="w-full break-words text-base font-semibold leading-tight tracking-tight text-zinc-100">
+              {nazvaDisplay || '—'}
             </span>
-
-            {isExpanded ? (
-              <ChevronUpIcon className="size-3.5 shrink-0 text-zinc-500" />
-            ) : (
-              <ChevronDownIcon className="size-3.5 shrink-0 text-zinc-500" />
-            )}
           </button>
 
           {isExpanded && (
@@ -266,18 +259,7 @@ export const PlanSlotsSection = observer(
               {canEditCommanderFields && (
                 <div className="flex flex-col gap-1.5">
                   <SlotFieldLabel>Назва</SlotFieldLabel>
-                  <Input
-                    className="min-w-0 w-full text-base font-semibold"
-                    value={nazvaDisplay}
-                    onChange={event => model.setSlotDraft(slot.id, 'name', event.target.value)}
-                    onBlur={event =>
-                      void model.updateSlotField(
-                        slot.id,
-                        { name: MissionModel.stripRoleNamePrefix(event.target.value) || null, weaponry: null },
-                        ['name', 'weaponry'],
-                      )
-                    }
-                  />
+                  <Input className="min-w-0 w-full text-base font-semibold" value={nazvaDisplay} disabled readOnly />
                 </div>
               )}
 
@@ -329,9 +311,7 @@ export const PlanSlotsSection = observer(
                       value={spawnValue}
                       onChange={event => model.setSlotDraft(slot.id, 'spawnPoint', event.target.value)}
                       onBlur={event =>
-                        void model.updateSlotField(slot.id, { spawnPoint: event.target.value || null }, [
-                          'spawnPoint',
-                        ])
+                        void model.updateSlotField(slot.id, { spawnPoint: event.target.value || null }, ['spawnPoint'])
                       }
                     />
                   ) : (
