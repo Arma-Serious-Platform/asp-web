@@ -4,7 +4,16 @@ import { FC, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/shared/ui/atoms/button';
 import { Card } from '@/shared/ui/atoms/card';
-import { EyeIcon, DownloadIcon, CalendarIcon, InfoIcon, UserIcon, UserRoundCog, LandmarkIcon } from 'lucide-react';
+import {
+  EyeIcon,
+  DownloadIcon,
+  CalendarIcon,
+  InfoIcon,
+  UserIcon,
+  UserRoundCog,
+  LandmarkIcon,
+  MapIcon,
+} from 'lucide-react';
 import { Game } from '@/shared/sdk/types';
 import { formatGameDate } from '@/shared/utils/date';
 import { cn } from '@/shared/utils/cn';
@@ -87,6 +96,17 @@ export const MissionImagePanel: FC<{
             </Link>
           </Button>
         ) : null}
+        {game.missionVersion.file?.url && (
+          <Button asChild variant="outline" className="flex-1">
+            <a
+              href={ROUTES.apmo(game.missionVersion.file.url)}
+              target="_blank"
+              rel="noopener noreferrer">
+              <MapIcon className="size-4" />
+              Відкрити в APMO
+            </a>
+          </Button>
+        )}
       </div>
 
       {/* Author & game admin */}

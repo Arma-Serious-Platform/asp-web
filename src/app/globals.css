@@ -68,11 +68,11 @@ body::before {
   pointer-events: none;
 }
 
-a:hover {
+a:not([data-slot='button']):hover {
   color: var(--color-text-primary);
 }
 
-a:active {
+a:not([data-slot='button']):active {
   color: var(--color-text-primary);
 }
 

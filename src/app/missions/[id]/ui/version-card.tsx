@@ -15,6 +15,8 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   UserCheckIcon,
+  MapIcon,
+  UserIcon,
 } from 'lucide-react';
 import { MissionVersion, MissionStatus, MissionObjective } from '@/shared/sdk/types';
 import { View } from '@/features/view';
@@ -22,6 +24,7 @@ import { session } from '@/entities/session/session.state';
 import { FC, useState } from 'react';
 import dayjs from 'dayjs';
 import Link from 'next/link';
+import { ROUTES } from '@/shared/config/routes';
 import { UniformSection } from '@/entities/mission/uniform-section';
 import { MissionSlotsSection } from '@/entities/mission/mission-slots-section';
 import { WeaponrySection } from '@/entities/mission/weaponry-section';
@@ -114,37 +117,30 @@ export const MissionVersionCard: FC<MissionVersionCardProps> = ({
         'paper relative flex flex-col gap-4 rounded-xl border p-4 shadow-lg transition-all duration-300 hover:border-lime-500/50',
         fullWidth ? 'w-full' : cn(COMPACT_CARD_WIDTH, 'max-w-full self-start'),
       )}>
-      <div className="flex flex-col gap-4 pb-16">
+      <div className="flex flex-col gap-4">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-bold text-white">Версія {version.version}</h3>
-            {version.rating && <span className="text-sm text-yellow-400">⭐ {version.rating}</span>}
-          </div>
-          <div className="flex items-center gap-2">
             <View.Condition if={version.status === MissionStatus.CHANGES_REQUESTED}>
               <Tooltip trigger={<InfoIcon className="size-4 text-zinc-400" />}>
                 <span>Версія {version.version} потребує змін. Перезалийте файл або створіть нову версію.</span>
               </Tooltip>
             </View.Condition>
-            <span
-              className={cn(
-                'px-2 py-0.5 rounded text-xs font-semibold border',
-                MissionModel.statusColors[version.status],
-              )}>
-              {MissionModel.statusLabels[version.status]}
-              {version.reviewer && '. '}
-              {version.reviewer && <UserNicknameText user={version.reviewer} className="truncate text-zinc-100" />}
-            </span>
-
-            <View.Condition if={session.canReviewMissions && canChangeStatus}>
+            {session.canReviewMissions && canChangeStatus ? (
               <Popover
                 asChild
                 className="p-4 flex flex-col gap-2 w-fit"
                 trigger={
-                  <Button variant="secondary" size="sm" className="text-xs py-0 h-6">
-                    <EditIcon className="size-4" />
-                  </Button>
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border cursor-pointer transition-opacity hover:opacity-80',
+                      MissionModel.statusColors[version.status],
+                    )}>
+                    {MissionModel.statusLabels[version.status]}
+                    <EditIcon className="size-3" />
+                  </button>
                 }>
                 {[
                   MissionStatus.APPROVED,
@@ -171,7 +167,47 @@ export const MissionVersionCard: FC<MissionVersionCardProps> = ({
                     </Button>
                   ))}
               </Popover>
+            ) : (
+              <span
+                className={cn(
+                  'px-2 py-0.5 rounded text-xs font-semibold border',
+                  MissionModel.statusColors[version.status],
+                )}>
+                {MissionModel.statusLabels[version.status]}
+              </span>
+            )}
+            {version.reviewer && (
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <UserIcon className="size-3.5 text-lime-500" />
+                <span>Перевіряючий:</span>
+                <UserNicknameText user={version.reviewer} className="text-zinc-200" />
+              </div>
+            )}
+            {version.rating && <span className="text-sm text-yellow-400">⭐ {version.rating}</span>}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {version.file?.url && (
+              <Button asChild variant="default" size="sm" className="w-fit">
+                <Link href={version.file.url} download={version.file.filename ?? true}>
+                  <DownloadIcon className="size-4" />
+                  Завантажити
+                </Link>
+              </Button>
+            )}
+            <View.Condition if={canEdit}>
+              <Button variant="secondary-gold" size="sm" className="w-fit" onClick={() => onEdit(version)}>
+                <EditIcon className="size-4" />
+                Редагувати
+              </Button>
             </View.Condition>
+            {version.file?.url && (
+              <Button asChild variant="secondary" size="sm" className="w-fit">
+                <a href={ROUTES.apmo(version.file.url)} target="_blank" rel="noopener noreferrer">
+                  <MapIcon className="size-4" />
+                  Відкрити в APMO
+                </a>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -346,33 +382,6 @@ export const MissionVersionCard: FC<MissionVersionCardProps> = ({
           <CalendarIcon className="size-3.5" />
           <span>Останні зміни: {dayjs(version.updatedAt).format('DD.MM.YYYY HH:mm')}</span>
         </div>
-      </div>
-
-      {/* Fixed Bottom Actions */}
-      <div className="absolute bottom-0 left-0 right-0 p-5 pt-0 flex gap-2 bg-linear-to-t from-black/95 via-black/90 to-transparent">
-        {version.file?.url && (
-          <Button asChild variant="outline" className="w-fit">
-            <Link href={version.file.url} download={version.file.filename ?? true}>
-              <DownloadIcon className="size-4" />
-              Завантажити
-            </Link>
-          </Button>
-        )}
-        <View.Condition if={canEdit}>
-          <Button variant="outline" className="w-fit" onClick={() => onEdit(version)}>
-            <EditIcon className="size-4" />
-            Редагувати
-          </Button>
-        </View.Condition>
-        {/* <View.Condition if={Boolean(canDelete)}>
-          <Button
-            variant="destructive"
-            size="default"
-            className={cn(!version.file?.url && !canEdit && 'w-full')}
-            onClick={() => onDelete?.(version)}>
-            <Trash2Icon className="size-4" />
-          </Button>
-        </View.Condition> */}
       </div>
 
       <ScreenshotPreviewDialog
