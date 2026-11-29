@@ -34,6 +34,7 @@ export const VersionsSection: FC<VersionsSectionProps> = ({
 }) => {
   const latestVersion = mission.missionVersions?.[0];
   const versions = mission.missionVersions ?? [];
+  const otherVersions = versions.filter(version => version.id !== latestVersion?.id);
 
   return (
     <>
@@ -50,7 +51,6 @@ export const VersionsSection: FC<VersionsSectionProps> = ({
             canEdit={canEditMissionVersion}
             canDelete={canDeleteMissionVersion}
             canChangeStatus={canChangeMissionVersionStatus}
-            defaultSectionsOpen
             onEdit={onEditVersion}
             onDelete={onDeleteVersion}
             onChangeStatus={onChangeStatus}
@@ -61,11 +61,9 @@ export const VersionsSection: FC<VersionsSectionProps> = ({
       <div className="border-t border-white/10 pt-6">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-white">Версії місії</h2>
+            <h2 className="text-2xl font-bold text-white">Інші версії</h2>
             {isMissionArchived && (
-              <p className="mt-1 text-sm text-zinc-500">
-                Місія в архіві: створення та редагування версій недоступне.
-              </p>
+              <p className="mt-1 text-sm text-zinc-500">Місія в архіві: створення та редагування версій недоступне.</p>
             )}
           </div>
           <View.Condition if={canEditMissionVersion}>
@@ -86,9 +84,11 @@ export const VersionsSection: FC<VersionsSectionProps> = ({
               </Button>
             </View.Condition>
           </div>
+        ) : otherVersions.length === 0 ? (
+          <p className="text-sm text-zinc-500">Інших версій немає</p>
         ) : (
           <div className="flex flex-col gap-4">
-            {versions.map(version => (
+            {otherVersions.map(version => (
               <MissionVersionCard
                 key={version.id}
                 fullWidth

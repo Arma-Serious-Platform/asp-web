@@ -1,6 +1,7 @@
 'use client';
 
 import { observer } from 'mobx-react-lite';
+import classNames from 'classnames';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
@@ -39,28 +40,20 @@ export const HqPlans = observer(({ activePlanId }: HqPlansProps) => {
   const currentUser = session.user?.data;
   const hasAccess = Boolean(
     currentUser?.squad &&
-      (currentUser.squad.side?.type === SideType.BLUE || currentUser.squad.side?.type === SideType.RED),
+    (currentUser.squad.side?.type === SideType.BLUE || currentUser.squad.side?.type === SideType.RED),
   );
   const currentSide = currentUser?.squad?.side?.type;
   const currentSquad = currentUser?.squad;
-  const isHqAdmin = UserModel.hasAnyRole(currentUser?.roles, [
-    UserRole.OWNER,
-    UserRole.SERVER_ADMIN,
-    UserRole.UVK,
-  ]);
+  const isHqAdmin = UserModel.hasAnyRole(currentUser?.roles, [UserRole.OWNER, UserRole.SERVER_ADMIN, UserRole.UVK]);
 
   const selectedPlan = model.selectedPlan?.id === activePlanId ? model.selectedPlan : null;
   const selectedCommander = selectedPlan?.gameCommander ?? null;
   const isCommander = Boolean(currentUser?.id && selectedPlan?.gameCommanderId === currentUser.id);
   const canManageHqSquad = Boolean(
-    session.canAccessHeadquarters &&
-      currentUser?.squad &&
-      selectedPlan?.side?.type === currentSide,
+    session.canAccessHeadquarters && currentUser?.squad && selectedPlan?.side?.type === currentSide,
   );
   const isInHqSquad = Boolean(currentUser?.squad?.id && selectedPlan?.hqSquadId === currentUser.squad.id);
-  const canUnassignHqSquad = Boolean(
-    isHqAdmin || (selectedPlan?.hqSquadId && isInHqSquad && canManageHqSquad),
-  );
+  const canUnassignHqSquad = Boolean(isHqAdmin || (selectedPlan?.hqSquadId && isInHqSquad && canManageHqSquad));
   const canEditCommanderFields = isCommander;
   const selectedGame = selectedPlan?.game;
 
@@ -244,7 +237,11 @@ export const HqPlans = observer(({ activePlanId }: HqPlansProps) => {
       </div>
 
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
+        <div
+          className={classNames(
+            'grid grid-cols-1 gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]',
+            !selectedPlan && 'lg:h-[calc(100vh-17rem)] lg:grid-rows-[minmax(0,1fr)]',
+          )}>
           <PlansSidebar model={model} activePlanId={activePlanId} />
 
           <section className="rounded-lg border border-white/10 bg-black/40 p-4">

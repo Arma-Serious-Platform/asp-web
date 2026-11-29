@@ -145,6 +145,15 @@ const SecondaryLinks: FC<{ className?: string; onClick?: () => void }> = ({ clas
         onClick={onClick}>
         Wiki
       </a>
+
+      <a
+        className={className}
+        href="https://arma-plan-maker.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}>
+        Plan Maker
+      </a>
     </>
   );
 };

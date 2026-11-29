@@ -7,6 +7,8 @@ export const ROUTES = {
     plans: '/hq/plans',
     planById: (id: string) => `/hq/plans/${id}`,
   },
+  /** Opens a mission file in Arma Plan Maker (external). */
+  apmo: (fileUrl: string) => `https://arma-plan-maker.com?file=${encodeURIComponent(fileUrl)}`,
   rules: '/rules',
   weekends: '/weekends',
   weekendByAnchor: (weekendId: string, gameId?: string) =>

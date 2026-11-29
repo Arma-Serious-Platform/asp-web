@@ -15,6 +15,8 @@ const buttonVariants = cva(
         outline:
           'bg-transparent border-lime-700 text-lime-300 hover:bg-lime-700/10 hover:text-lime-200 dark:border-lime-600',
         secondary: 'bg-neutral-800 border-neutral-600 text-zinc-100 hover:bg-neutral-700 hover:border-neutral-500',
+        'secondary-gold':
+          'bg-amber-950/40 border-amber-600 text-amber-300 hover:bg-amber-900/50 hover:border-amber-500 hover:text-amber-200',
         ghost: 'border-transparent bg-transparent text-zinc-200 hover:bg-white/5 hover:border-white/10',
         link: 'border-transparent bg-transparent text-lime-400 underline-offset-4 hover:underline',
       },
