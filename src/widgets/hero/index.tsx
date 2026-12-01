@@ -1,5 +1,6 @@
 'use client';
 
+import { getSiteLogo } from '@/shared/lib/site-logo';
 import { ServerInfo } from '@/widgets/hero/ui/server-info';
 
 import { Button } from '@/shared/ui/atoms/button';
@@ -21,7 +22,7 @@ const LogoAndTitle: FC<{
       <Link href="/" className="w-fit block mx-auto hover:scale-105 transition-transform max-w-40 max-md:max-w-36">
         <img
           className="mx-auto w-full h-auto aspect-square"
-          src="/images/logo.webp"
+          src={getSiteLogo()}
           width={512}
           height={512}
           fetchPriority="high"

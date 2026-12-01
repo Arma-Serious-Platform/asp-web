@@ -1,5 +1,6 @@
 'use client';
 
+import { getSiteLogo } from '@/shared/lib/site-logo';
 import { session } from '@/entities/session/session.state';
 import { ScheduleInfo } from '@/widgets/layout/header/ui/schedule-info';
 import { UpcomingGames } from '@/widgets/layout/header/ui/upcoming-games';
@@ -312,7 +313,7 @@ export const MobileMenu = observer(() => {
             <Image
               className="mr-2 transition-transform duration-300 hover:scale-105"
               priority
-              src="/images/logo.webp"
+              src={getSiteLogo()}
               width={72}
               height={72}
               alt="logo"
@@ -452,7 +453,7 @@ export const Header: FC<HeaderProps> = observer(({ enableScrollVisibility = fals
           <Image
             className="mr-4 hover:scale-110 transition-all duration-300"
             priority
-            src="/images/logo.webp"
+            src={getSiteLogo()}
             width={64}
             height={64}
             alt="logo"
