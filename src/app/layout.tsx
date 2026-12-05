@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import './globals.css';
 import { SessionProvider } from '@/entities/session/provider';
 import { getSessionUser } from '@/entities/session/server/get-session-user';
+import { Snowfall } from '@/features/snowfall';
 import { SITE_URL } from '@/shared/config/site';
 
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -97,6 +98,7 @@ export default async function RootLayout({
         <NuqsAdapter>
           <SessionProvider initialUser={initialUser}>{children}</SessionProvider>
         </NuqsAdapter>
+        <Snowfall />
       </body>
     </html>
   );
