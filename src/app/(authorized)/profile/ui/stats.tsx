@@ -1,268 +1,226 @@
 'use client';
 
-import dayjs from 'dayjs';
-import 'dayjs/locale/uk';
-import {
-  CrosshairIcon,
-  FlagIcon,
-  HandshakeIcon,
-  LucideIcon,
-  SearchXIcon,
-  SkullIcon,
-  SwordsIcon,
-  TriangleAlertIcon,
-  UnplugIcon,
-  UserIcon,
-  UserXIcon,
-} from 'lucide-react';
+import { CrosshairIcon, CrossIcon, FlagIcon, LoaderIcon, TriangleAlertIcon, UserPlusIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
-import { FC, ReactNode, useEffect } from 'react';
+import { FC, useEffect } from 'react';
 
-import { UserNicknameText } from '@/entities/user/ui/user-text';
-import type { PlayerStatsTrend } from '@/shared/sdk/stats/stats.schemas';
+import type { PlayerStatsResponse } from '@/shared/sdk/stats/stats.schemas';
 import type { User } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
-import { Preloader } from '@/shared/ui/atoms/preloader';
 import { cn } from '@/shared/utils/cn';
+
+import { formatNumber, formatPeriod, formatRatio, pluralize } from '../model/stats-format';
 import type { UserStatsState } from '../state/user-stats.state';
+import { EmptyState } from './profile-elements';
+import {
+  BLOCK_CLASS_NAME,
+  getSideTheme,
+  PANEL_CLASS_NAME,
+  SideTheme,
+  SOFT_BUTTON_CLASS_NAME,
+} from '@/shared/ui/design-system';
+import { StatsLists, StatsMissions, StatsRecord } from './stats-details';
+import { StatsMonths } from './stats-months';
+import { SteamConnectButton } from './steam-connect';
 
-type Metric = {
-  label: string;
-  icon: LucideIcon;
-  text: string;
-  border: string;
-  badge: string;
+/** Пояснення, чому немає цифр. `null`, якщо вони є або ще завантажуються. */
+export const getStatsFallback = (model: UserStatsState, isOwnProfile: boolean) => {
+  if (model.steamNotConnected) {
+    return {
+      title: 'Steam не підключено',
+      description: isOwnProfile
+        ? 'Статистика прив’язана до вашого Steam-акаунта. Підключіть Steam, щоб бачити свої результати.'
+        : 'Цей гравець ще не підключив Steam-акаунт, тому його статистика недоступна.',
+    };
+  }
+
+  if (model.notFound) {
+    return {
+      title: 'Статистики поки немає',
+      description: isOwnProfile
+        ? 'Ми ще не знайшли жодної зіграної вами місії. Дані з’являться після участі в місії та обробки її реплею.'
+        : 'Для цього гравця ще немає зіграних місій. Дані з’являться після участі в місії та обробки її реплею.',
+    };
+  }
+
+  if (model.error) {
+    return {
+      title: 'Не вдалося завантажити статистику',
+      description: 'Сервіс статистики тимчасово недоступний або сталася помилка. Спробуйте ще раз за кілька хвилин.',
+    };
+  }
+
+  return null;
 };
 
-const METRICS = {
-  kills: {
-    label: 'Вбивства',
-    icon: SwordsIcon,
-    text: 'text-emerald-500',
-    border: 'border-t-emerald-500',
-    badge: 'bg-emerald-500/15',
-  },
-  deaths: {
-    label: 'Смерті',
-    icon: SkullIcon,
-    text: 'text-red-500',
-    border: 'border-t-red-500',
-    badge: 'bg-red-500/15',
-  },
-  teamKills: {
-    label: 'Вбивства союзників',
-    icon: UserXIcon,
-    text: 'text-amber-500',
-    border: 'border-t-amber-500',
-    badge: 'bg-amber-500/15',
-  },
-  assists: {
-    label: 'Допомога у вбивстві',
-    icon: HandshakeIcon,
-    text: 'text-sky-500',
-    border: 'border-t-sky-500',
-    badge: 'bg-sky-500/15',
-  },
-  kd: {
-    label: 'KD',
-    icon: CrosshairIcon,
-    text: 'text-violet-500',
-    border: 'border-t-violet-500',
-    badge: 'bg-violet-500/15',
-  },
-  missions: {
-    label: 'Місії',
-    icon: FlagIcon,
-    text: 'text-lime-500',
-    border: 'border-t-lime-500',
-    badge: 'bg-lime-500/15',
-  },
-} satisfies Record<string, Metric>;
-
-const SectionTitle: FC<{ children: string }> = ({ children }) => (
-  <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">{children}</span>
+const VehicleIcon: FC<{ className?: string }> = ({ className }) => (
+  <svg
+    aria-hidden
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.8}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}>
+    <path d="M3 15h18l-2 4H5zM5 15v-3h11v3M8 12V8h6v4M14 10h8" />
+  </svg>
 );
 
-const StatTile: FC<{ metric: Metric; label?: string; value: ReactNode; children?: ReactNode }> = ({
-  metric,
-  label = metric.label,
-  value,
-  children,
-}) => {
-  const Icon = metric.icon;
+const Summary: FC<{ stats: PlayerStatsResponse; theme: SideTheme }> = ({ stats, theme }) => {
+  const { player } = stats;
+  const missions = stats.missions.length;
+  const facts = [
+    {
+      icon: FlagIcon,
+      value: formatNumber(missions),
+      label: pluralize(missions, ['місія', 'місії', 'місій']),
+      hint: formatPeriod(player.firstSeen, player.lastSeen),
+    },
+    {
+      icon: CrosshairIcon,
+      value: `${formatNumber(player.accuracy)}%`,
+      label: 'влучність',
+      // Після «із» завжди родовий відмінок: «1 із 21 пострілу», «1 із 22 пострілів».
+      hint:
+        player.shotsFired > 0
+          ? `${formatNumber(player.hits)} із ${formatNumber(player.shotsFired)} ${pluralize(player.shotsFired, ['пострілу', 'пострілів', 'пострілів'])}`
+          : 'ще без пострілів',
+    },
+    {
+      icon: UserPlusIcon,
+      value: formatNumber(player.killAssists),
+      label: 'допомога у вбивстві',
+      hint: `${formatRatio(player.killAssists, missions)} за місію`,
+    },
+    {
+      icon: VehicleIcon,
+      value: formatNumber(player.vehiclesDestroyed),
+      label: 'знищено техніки',
+      hint: `${formatRatio(player.vehiclesDestroyed, missions)} за місію`,
+    },
+    {
+      icon: CrossIcon,
+      value: formatNumber(player.medicalPoints),
+      label: pluralize(player.medicalPoints, ['медичне очко', 'медичні очки', 'медичних очок']),
+      hint: [
+        `${formatNumber(player.treatments)} ${pluralize(player.treatments, ['лікування', 'лікування', 'лікувань'])}`,
+        `${formatNumber(player.revives)} ${pluralize(player.revives, ['реанімація', 'реанімації', 'реанімацій'])}`,
+      ].join(', '),
+    },
+    {
+      icon: TriangleAlertIcon,
+      value: formatNumber(player.teamKills),
+      label: pluralize(player.teamKills, ['вбивство союзника', 'вбивства союзників', 'вбивств союзників']),
+      hint: `${formatRatio(player.teamKills * 100, player.kills + player.teamKills)}% від усіх вбивств`,
+    },
+  ];
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2 rounded-md border-t-2 bg-black/40 px-3 py-2.5', metric.border)}>
-      <div className="flex items-center gap-2">
-        <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-md', metric.badge, metric.text)}>
-          <Icon className="size-4" />
-        </span>
-        <span className="min-w-0 text-xs leading-tight text-zinc-400">{label}</span>
+    <section
+      className={cn(
+        BLOCK_CLASS_NAME,
+        'grid items-center gap-x-10 gap-y-3.5 lg:col-span-2 lg:grid-cols-[18.75rem_minmax(0,1fr)]',
+      )}>
+      <h2 className="sr-only">Підсумок</h2>
+      <div>
+        <p className="flex items-baseline gap-2.5">
+          <b className="text-[4rem] leading-[0.95] font-extrabold tracking-tight sm:text-[3.5rem]">
+            {formatNumber(player.kd)}
+          </b>
+          <span className="text-lg text-zinc-300">KD</span>
+        </p>
+        <div aria-hidden className="mt-3 mb-2 flex h-2 gap-0.5">
+          {player.kills + player.deaths > 0 ? (
+            <>
+              <i className={cn('min-w-1 rounded', theme.bar)} style={{ flexGrow: player.kills }} />
+              <i className="min-w-1 rounded bg-zinc-500" style={{ flexGrow: player.deaths }} />
+            </>
+          ) : (
+            <i className="flex-1 rounded bg-white/10" />
+          )}
+        </div>
+        <p className="flex justify-between text-zinc-300">
+          <span>
+            <b className="text-lg text-white">{formatNumber(player.kills)}</b>{' '}
+            {pluralize(player.kills, ['вбивство', 'вбивства', 'вбивств'])}
+          </span>
+          <span>
+            <b className="text-lg text-white">{formatNumber(player.deaths)}</b>{' '}
+            {pluralize(player.deaths, ['смерть', 'смерті', 'смертей'])}
+          </span>
+        </p>
       </div>
-      <div className="text-2xl font-semibold tabular-nums text-white">{value}</div>
-      {children}
-    </div>
+
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-3.5 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-3">
+        {facts.map(({ icon: Icon, value, label, hint }) => (
+          <li key={label} className="flex gap-2 sm:gap-3">
+            <Icon className={cn('mt-1 size-5.5 shrink-0 stroke-[1.8]', theme.text)} />
+            <div className="min-w-0">
+              <b className="block text-[1.625rem] leading-[1.1] font-extrabold tracking-tight sm:text-2xl">{value}</b>
+              <span className="block leading-tight">{label}</span>
+              <span className="mt-0.5 block text-sm leading-snug text-zinc-400">{hint}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 };
 
-const AccuracyMeter: FC<{ accuracy: number }> = ({ accuracy }) => {
-  const value = Math.min(Math.max(accuracy, 0), 100);
-
-  return (
-    <div
-      role="meter"
-      aria-label="Влучність"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={value}
-      className="h-1 overflow-hidden rounded-full bg-violet-500/15">
-      <div className="h-full rounded-full bg-violet-500" style={{ width: `${value}%` }} />
-    </div>
-  );
-};
-
-const TrendRow: FC<{ metric: Metric; value: number }> = ({ metric, value }) => {
-  const Icon = metric.icon;
-
-  return (
-    <div className="flex items-center gap-1.5 text-xs">
-      <Icon className={cn('size-3.5 shrink-0', metric.text)} />
-      <span className="text-zinc-500">{metric.label}</span>
-      <span className="ml-auto font-medium tabular-nums text-zinc-200">{value}</span>
-    </div>
-  );
-};
-
-const TrendCard: FC<{ trend: PlayerStatsTrend }> = ({ trend }) => (
-  <div className="flex w-40 shrink-0 flex-col gap-1.5 rounded-md bg-black/40 px-3 py-2">
-    <span className="text-sm font-semibold capitalize text-white">
-      {dayjs(`${trend.month}-01`).locale('uk').format('MMMM YYYY')}
-    </span>
-    <TrendRow metric={METRICS.missions} value={trend.missions} />
-    <TrendRow metric={METRICS.kills} value={trend.kills} />
-    <TrendRow metric={METRICS.deaths} value={trend.deaths} />
-    <TrendRow metric={METRICS.assists} value={trend.killAssists} />
-    <TrendRow metric={METRICS.kd} value={trend.kd} />
-  </div>
-);
-
-const StatsFallback: FC<{
-  icon: LucideIcon;
-  iconClassName: string;
-  title: string;
-  description: string;
-  children?: ReactNode;
-}> = ({ icon: Icon, iconClassName, title, description, children }) => (
-  <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-white/10 bg-black/40 px-6 py-12 text-center">
-    <span className={cn('flex size-14 items-center justify-center rounded-full', iconClassName)}>
-      <Icon className="size-7" />
-    </span>
-    <h3 className="text-lg font-semibold text-white">{title}</h3>
-    <p className="max-w-md text-sm leading-relaxed text-zinc-400">{description}</p>
-    {children}
-  </div>
-);
-
-type StatsProps = {
+export const Stats: FC<{
   model: UserStatsState;
-  user?: User | null;
+  user: User;
   isOwnProfile: boolean;
-};
-
-export const Stats: FC<StatsProps> = observer(({ model, user, isOwnProfile }) => {
-  const userId = user?.id;
+}> = observer(({ model, user, isOwnProfile }) => {
+  const hasSteam = !isOwnProfile || Boolean(user.steamId);
 
   useEffect(() => {
-    void model.load(userId);
-  }, [model, userId]);
+    void model.load(user.id, { hasSteam });
+  }, [hasSteam, model, user.id]);
 
   const { stats } = model;
-  const trend = stats ? [...stats.trend].reverse() : [];
+  const fallback = getStatsFallback(model, isOwnProfile);
+
+  if (fallback) {
+    return (
+      <EmptyState {...fallback}>
+        {model.steamNotConnected && isOwnProfile && <SteamConnectButton />}
+        {model.error && (
+          <Button variant="secondary" className={SOFT_BUTTON_CLASS_NAME} onClick={() => void model.load(user.id)}>
+            Спробувати ще раз
+          </Button>
+        )}
+      </EmptyState>
+    );
+  }
+
+  if (!stats) {
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <LoaderIcon aria-label="Завантаження" className="size-8 animate-spin text-zinc-300" />
+      </div>
+    );
+  }
+
+  const theme = getSideTheme(user.squad?.side?.type);
+  const hasLists = [stats.weapons, stats.victims, stats.killedBy].some(list => list.length > 0);
+  const hasRecord = Boolean(stats.longestKill) || stats.squads.length > 0;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-col items-baseline gap-x-2 gap-y-1">
-          <SectionTitle>Статистика гравця</SectionTitle>
-          <div className="flex items-center gap-2 text-lg font-semibold text-white">
-            <UserIcon className="size-5 shrink-0 text-primary" />
-            <UserNicknameText user={user} tag={user?.squad?.tag} sideType={user?.squad?.side?.type} link={false} />
-          </div>
-        </div>
-
-        <Preloader isLoading={model.loader.isLoading}>
-          <div className="min-h-16">
-            {stats && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <StatTile metric={METRICS.kills} value={stats.player.kills} />
-                <StatTile metric={METRICS.deaths} value={stats.player.deaths} />
-                <StatTile metric={METRICS.teamKills} value={stats.player.teamKills} />
-                <StatTile metric={METRICS.assists} value={stats.player.killAssists} />
-                <StatTile
-                  metric={METRICS.kd}
-                  label="KD / Влучність"
-                  value={
-                    <>
-                      {stats.player.kd}
-                      <span className="ml-2 text-sm font-medium text-zinc-400">{stats.player.accuracy}%</span>
-                    </>
-                  }>
-                  <AccuracyMeter accuracy={stats.player.accuracy} />
-                </StatTile>
-                <StatTile metric={METRICS.missions} label="Зіграно місій" value={stats.missions.length} />
-              </div>
-            )}
-
-            {model.steamNotConnected && (
-              <StatsFallback
-                icon={UnplugIcon}
-                iconClassName="bg-amber-500/15 text-amber-500"
-                title="Steam не підключено"
-                description={
-                  isOwnProfile
-                    ? 'Статистика прив’язана до вашого Steam-акаунта. Підключіть Steam у розділі «Основна інформація», щоб бачити свої результати.'
-                    : 'Цей гравець ще не підключив Steam-акаунт, тому його статистика недоступна.'
-                }
-              />
-            )}
-
-            {model.notFound && (
-              <StatsFallback
-                icon={SearchXIcon}
-                iconClassName="bg-sky-500/15 text-sky-500"
-                title="Статистики поки немає"
-                description={
-                  isOwnProfile
-                    ? 'Ми ще не знайшли жодної зіграної вами місії. Дані з’являться після участі в місії та обробки її реплею.'
-                    : 'Для цього гравця ще немає зіграних місій. Дані з’являться після участі в місії та обробки її реплею.'
-                }
-              />
-            )}
-
-            {model.error && (
-              <StatsFallback
-                icon={TriangleAlertIcon}
-                iconClassName="bg-red-500/15 text-red-500"
-                title="Не вдалося завантажити статистику"
-                description="Сервіс статистики тимчасово недоступний або сталася помилка. Спробуйте ще раз за кілька хвилин.">
-                <Button size="sm" variant="secondary" onClick={() => void model.load(userId)}>
-                  Спробувати ще раз
-                </Button>
-              </StatsFallback>
-            )}
-          </div>
-        </Preloader>
-      </div>
-
-      {trend.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-3">
-          <SectionTitle>По місяцях</SectionTitle>
-          <div className="flex gap-3 flex-wrap pb-2">
-            {trend.map(item => (
-              <TrendCard key={item.month} trend={item} />
-            ))}
-          </div>
-        </div>
+    <div className={cn(PANEL_CLASS_NAME, 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]')}>
+      <Summary stats={stats} theme={theme} />
+      {stats.trend.length > 0 && (
+        <StatsMonths trend={stats.trend} theme={theme} className={cn(!hasRecord && 'lg:col-span-2')} />
+      )}
+      {hasRecord && (
+        <StatsRecord stats={stats} theme={theme} className={cn(stats.trend.length === 0 && 'lg:col-span-2')} />
+      )}
+      {stats.missions.length > 0 && (
+        <StatsMissions missions={stats.missions} className={cn(!hasLists && 'lg:col-span-2')} />
+      )}
+      {hasLists && (
+        <StatsLists stats={stats} theme={theme} className={cn(stats.missions.length === 0 && 'lg:col-span-2')} />
       )}
     </div>
   );

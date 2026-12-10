@@ -19,9 +19,10 @@ import {
   UsersIcon,
 } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
-import { FC, useEffect, useMemo, useState } from 'react';
+import { FC, ReactNode, useState } from 'react';
 import { UserHistoryState } from '../state/user-history.state';
-import { Button } from '@/shared/ui/atoms/button';
+import { cn } from '@/shared/utils/cn';
+import { BLOCK_CLASS_NAME, HEADING_CLASS_NAME, TEXT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
 
 const HISTORY_PREVIEW_LIMIT = 4;
 
@@ -130,103 +131,108 @@ const describeEvent = (event: UserHistoryEvent) => {
   }
 };
 
+/** Рядок історії. Ним же показано те, що діє зараз, щоб усе стояло на одній лінії. */
+export const HistoryRow: FC<{
+  icon: FC<{ className?: string }>;
+  iconClassName: string;
+  title: ReactNode;
+  description?: ReactNode;
+  meta?: ReactNode;
+  aside?: ReactNode;
+}> = ({ icon: Icon, iconClassName, title, description, meta, aside }) => (
+  <li className="flex gap-3.5 py-1.5 sm:py-1">
+    <Icon className={cn('mt-0.5 size-5 shrink-0', iconClassName)} />
+    <div className="min-w-0 flex-1">
+      <p className="text-lg leading-snug font-semibold sm:text-[17px]">{title}</p>
+      {description && <div className="leading-snug wrap-anywhere whitespace-pre-wrap text-zinc-300">{description}</div>}
+      {meta && <p className="text-[15px] text-zinc-400">{meta}</p>}
+    </div>
+    {aside}
+  </li>
+);
+
 const UserHistoryItem: FC<{ event: UserHistoryEvent }> = ({ event }) => {
-  const Icon = historyTypeIcons[event.type] ?? ScrollTextIcon;
-  const iconColor = historyTypeIconColors[event.type] ?? 'text-primary';
   const description = describeEvent(event);
 
   return (
-    <div className="flex gap-3 py-3">
-      <div className="z-10 mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-zinc-950">
-        <Icon className={`size-4 ${iconColor}`} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium text-zinc-100">{historyTypeLabels[event.type]}</span>
-          <time className="font-mono text-xs text-zinc-400" dateTime={event.createdAt ?? undefined}>
-            {formatTime(event.createdAt)}
-          </time>
-        </div>
-        {event.actor?.nickname && (
-          <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-zinc-400">
-            <span>Автор:</span>
+    <HistoryRow
+      icon={historyTypeIcons[event.type] ?? ScrollTextIcon}
+      iconClassName={historyTypeIconColors[event.type] ?? 'text-primary'}
+      title={historyTypeLabels[event.type]}
+      description={description}
+      meta={
+        event.actor?.nickname && (
+          <>
+            <span className="sr-only">Автор: </span>
             <UserNicknameText
               user={event.actor}
               tag={event.actor.squad?.tag}
               sideType={event.actor.squad?.side?.type}
+              className="font-semibold"
             />
-          </div>
-        )}
-        {description && <div className="mt-1 whitespace-pre-wrap text-sm text-zinc-300">{description}</div>}
-      </div>
-    </div>
+          </>
+        )
+      }
+      aside={
+        <time className="shrink-0 text-[15px] text-zinc-400 tabular-nums" dateTime={event.createdAt ?? undefined}>
+          {formatTime(event.createdAt)}
+        </time>
+      }
+    />
   );
 };
 
-export const UserHistorySection: FC<{ userId?: string }> = observer(({ userId }) => {
-  const model = useMemo(() => new UserHistoryState(), []);
-  const [expanded, setExpanded] = useState(false);
+/** `current` — те, що діє зараз: стоїть угорі, над подіями. */
+export const UserHistorySection: FC<{ model: UserHistoryState; current?: ReactNode }> = observer(
+  ({ model, current }) => {
+    const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    void model.load(userId);
-  }, [model, userId]);
+    const visibleEvents = expanded ? model.events : model.events.slice(0, HISTORY_PREVIEW_LIMIT);
+    const canToggle = model.events.length > HISTORY_PREVIEW_LIMIT;
 
-  useEffect(() => {
-    setExpanded(false);
-  }, [userId]);
+    return (
+      <section className={BLOCK_CLASS_NAME}>
+        <h2 className={HEADING_CLASS_NAME}>Історія</h2>
+        {current}
 
-  const visibleEvents = expanded ? model.events : model.events.slice(0, HISTORY_PREVIEW_LIMIT);
-  const canToggle = model.events.length > HISTORY_PREVIEW_LIMIT;
+        {model.events.length === 0 ? (
+          <p className="mt-1.5 flex items-center gap-2 text-zinc-400">
+            {model.loader.isLoading ? (
+              <>
+                <LoaderIcon className="size-4 animate-spin" />
+                Завантаження…
+              </>
+            ) : (
+              'Подій поки немає'
+            )}
+          </p>
+        ) : (
+          <>
+            <ol className="mt-1 flex flex-col gap-2">
+              {groupEventsByDate(visibleEvents).map(group => (
+                <li key={group.key}>
+                  <h3 className="text-zinc-400">{group.label}</h3>
+                  <ul>
+                    {group.events.map(event => (
+                      <UserHistoryItem key={event.id} event={event} />
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
 
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <ScrollTextIcon className="size-4 text-primary" />
-        <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">Історія користувача</span>
-      </div>
-
-      {model.loader.isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-400">
-          <LoaderIcon className="size-4 animate-spin" />
-          Завантаження…
-        </div>
-      ) : model.events.length === 0 ? (
-        <div className="text-sm text-zinc-500">Подій поки немає</div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="rounded-md border border-white/10 bg-white/2 px-3 pb-2">
-            {groupEventsByDate(visibleEvents).map(group => (
-              <div key={group.key}>
-                <div className="flex items-center gap-3 pb-1 pt-4">
-                  <time className="shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                    {group.label}
-                  </time>
-                  <div className="h-px w-full bg-white/10" />
-                </div>
-                <div className="relative">
-                  <div className="absolute bottom-3 left-[15px] top-3 w-px bg-white/10" aria-hidden />
-                  {group.events.map(event => (
-                    <div key={event.id} className="relative">
-                      <UserHistoryItem event={event} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {canToggle && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="self-start"
-              onClick={() => setExpanded(value => !value)}>
-              {expanded ? 'Показати менше' : 'Показати більше'}
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-});
+            {canToggle && (
+              <button
+                type="button"
+                aria-expanded={expanded}
+                className={TEXT_BUTTON_CLASS_NAME}
+                onClick={() => setExpanded(value => !value)}>
+                {expanded ? 'Показати менше' : `Показати ще ${model.events.length - HISTORY_PREVIEW_LIMIT}`}
+              </button>
+            )}
+          </>
+        )}
+      </section>
+    );
+  },
+);

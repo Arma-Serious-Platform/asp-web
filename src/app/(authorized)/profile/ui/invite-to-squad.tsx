@@ -10,18 +10,22 @@ import { observer, Observer } from 'mobx-react-lite';
 import { InviteToSquadState, inviteToSquadState } from '../state/invite-to-squad.state';
 import { SquadModel } from '@/entities/squad/squad.model';
 import { SquadRole } from '@/shared/sdk/api-model';
-import type { SquadInvitation } from '@/shared/sdk/types';
+import type { SquadInvitation, User } from '@/shared/sdk/types';
 
 const InviteToSquadModal: FC<{
   model?: InviteToSquadState;
+  /** Гравець, якого запрошують. Без нього його обирають у списку. */
+  user?: User;
   onInviteSuccess?: (invitation: SquadInvitation) => void;
-}> = observer(({ model = inviteToSquadState, onInviteSuccess }) => {
+}> = observer(({ model = inviteToSquadState, user, onInviteSuccess }) => {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [selectedRole, setSelectedRole] = useState<'MEMBER' | 'RECRUIT'>(SquadRole.MEMBER);
 
+  const userId = user?.id ?? selectedUserId;
+
   useEffect(() => {
     if (model.visibility.isOpen) {
-      model.init();
+      if (!user) model.init();
     } else {
       setSelectedUserId(null);
       setSelectedRole(SquadRole.MEMBER);
@@ -30,13 +34,13 @@ const InviteToSquadModal: FC<{
   }, [model.visibility.isOpen]);
 
   const handleInvite = () => {
-    if (!selectedUserId || !model.visibility.payload?.squad) {
+    if (!userId || !model.visibility.payload?.squad) {
       return;
     }
 
     model.inviteToSquad(
       {
-        userId: selectedUserId,
+        userId,
         squadRole: selectedRole,
       },
       onInviteSuccess,
@@ -50,30 +54,39 @@ const InviteToSquadModal: FC<{
       <DialogOverlay />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Запросити нового учасника до загону</DialogTitle>
+          <DialogTitle>{user ? 'Запросити до загону' : 'Запросити нового учасника до загону'}</DialogTitle>
         </DialogHeader>
 
         <Preloader isLoading={model.loader.isLoading}>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <p className="text-sm text-zinc-400">
-                Оберіть користувача, якого хочете запросити до загону{' '}
+                {user ? (
+                  <>
+                    <span className="font-semibold wrap-anywhere text-white">{user.nickname}</span> отримає запрошення
+                    до загону
+                  </>
+                ) : (
+                  'Оберіть користувача, якого хочете запросити до загону'
+                )}{' '}
                 <span className="text-primary font-semibold">{squad?.name}</span>
               </p>
 
-              <Observer>
-                {() => (
-                  <Select
-                    value={selectedUserId}
-                    onChange={setSelectedUserId}
-                    label="Користувач"
-                    localSearch
-                    placeholder="Оберіть користувача"
-                    isLoading={model.users.pagination.preloader.isLoading}
-                    options={mapUsersToSelectOptions(model.users.pagination.data)}
-                  />
-                )}
-              </Observer>
+              {!user && (
+                <Observer>
+                  {() => (
+                    <Select
+                      value={selectedUserId}
+                      onChange={setSelectedUserId}
+                      label="Користувач"
+                      localSearch
+                      placeholder="Оберіть користувача"
+                      isLoading={model.users.pagination.preloader.isLoading}
+                      options={mapUsersToSelectOptions(model.users.pagination.data)}
+                    />
+                  )}
+                </Observer>
+              )}
               <Select
                 value={selectedRole}
                 onChange={value => setSelectedRole((value || SquadRole.MEMBER) as 'MEMBER' | 'RECRUIT')}
@@ -86,7 +99,7 @@ const InviteToSquadModal: FC<{
               <Button variant="outline" onClick={() => model.visibility.close()}>
                 Скасувати
               </Button>
-              <Button onClick={handleInvite} disabled={!selectedUserId || model.loader.isLoading}>
+              <Button onClick={handleInvite} disabled={!userId || model.loader.isLoading}>
                 Надіслати запрошення
               </Button>
             </div>
