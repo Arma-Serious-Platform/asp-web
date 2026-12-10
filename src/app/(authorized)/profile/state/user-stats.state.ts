@@ -19,9 +19,16 @@ export class UserStatsState {
 
   private userId?: string;
 
-  async load(userId?: string) {
+  /**
+   * `silent` is for the overview: it shows the failure in place, so a toast on every visit is not needed.
+   * `hasSteam: false` skips the request, which always fails without a connected Steam account.
+   */
+  async load(
+    userId?: string,
+    { silent = false, force = false, hasSteam = true }: { silent?: boolean; force?: boolean; hasSteam?: boolean } = {},
+  ) {
     // Covers Strict Mode's repeated effect and coming back to the tab.
-    if (userId && this.userId === userId && (this.loader.isLoading || this.stats)) return;
+    if (!force && userId && this.userId === userId && (this.loader.isLoading || this.stats)) return;
 
     this.userId = userId;
     this.stats = null;
@@ -30,6 +37,11 @@ export class UserStatsState {
     this.error = false;
 
     if (!userId) return;
+
+    if (!hasSteam) {
+      this.steamNotConnected = true;
+      return;
+    }
 
     try {
       this.loader.start();
@@ -51,7 +63,7 @@ export class UserStatsState {
       }
 
       console.error(error);
-      toast.error('Не вдалося завантажити статистику гравця');
+      if (!silent) toast.error('Не вдалося завантажити статистику гравця');
       this.error = true;
     } finally {
       this.loader.stop();

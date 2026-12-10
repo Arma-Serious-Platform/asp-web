@@ -13,6 +13,13 @@ const findUsersWithoutSquadParams = (params: Partial<FindUsersDto> = {}): FindUs
   ...params,
 });
 
+const INVITED_MESSAGE = 'User already has an invitation to this squad';
+
+const ERROR_MESSAGES: Record<string, string> = {
+  [INVITED_MESSAGE]: 'Цей гравець уже має запрошення до вашого загону',
+  'User already in a squad': 'Цей гравець уже в загоні',
+};
+
 export class InviteToSquadState {
   constructor() {
     makeAutoObservable(this);
@@ -21,6 +28,9 @@ export class InviteToSquadState {
   loader = new Loader();
 
   users = new UsersState();
+
+  /** Players who are known to have a pending invitation: the API does not tell this about other players. */
+  invitedUserIds: string[] = [];
 
   visibility = new Visibility<{
     squad: Squad;
@@ -35,6 +45,7 @@ export class InviteToSquadState {
       this.loader.start();
       const { data: invitation } = await squadsApi.inviteToSquad(dto);
 
+      this.invitedUserIds.push(dto.userId);
       toast.success('Запрошення успішно надіслано');
 
       this.visibility.close();
@@ -42,8 +53,13 @@ export class InviteToSquadState {
 
       onSuccess?.(invitation);
     } catch (error: any) {
-      const errorMessage = error?.response?.data?.message || 'Не вдалося надіслати запрошення';
-      toast.error(errorMessage);
+      const message = error?.response?.data?.message;
+      toast.error(ERROR_MESSAGES[message] ?? (message || 'Не вдалося надіслати запрошення'));
+
+      if (message === INVITED_MESSAGE) {
+        this.invitedUserIds.push(dto.userId);
+        this.visibility.close();
+      }
     } finally {
       this.loader.stop();
     }

@@ -1,7 +1,7 @@
 import { Loader } from '@/shared/state/loader';
 import { usersApi } from '@/shared/sdk';
-import { UserHistoryEvent } from '@/shared/sdk/types';
-import { makeAutoObservable } from 'mobx';
+import { UserHistoryEvent, UserHistoryEventType } from '@/shared/sdk/types';
+import { makeAutoObservable, runInAction } from 'mobx';
 import toast from 'react-hot-toast';
 
 export class UserHistoryState {
@@ -9,23 +9,38 @@ export class UserHistoryState {
     makeAutoObservable(this);
   }
 
-  loader = new Loader();
+  loader = new Loader(true);
 
   events: UserHistoryEvent[] = [];
 
-  async load(userId?: string) {
-    if (!userId) return;
+  private userId: string | null = null;
+  private lastRequestId = 0;
+
+  /** The API gives the sign-up date of other players only as the first event of their history. */
+  get signedUpAt() {
+    return this.events.find(event => event.type === UserHistoryEventType.SIGN_UP)?.createdAt ?? null;
+  }
+
+  async load(userId: string) {
+    const requestId = ++this.lastRequestId;
+
+    // Do not show the previous player's history while another one is loading.
+    if (this.userId !== userId) this.events = [];
+    this.userId = userId;
+    this.loader.start();
 
     try {
-      this.loader.start();
       const { data } = await usersApi.findUserHistory(userId);
-      this.events = data;
+      if (requestId !== this.lastRequestId) return;
+      runInAction(() => {
+        this.events = data;
+      });
     } catch (error) {
+      if (requestId !== this.lastRequestId) return;
       console.error(error);
       toast.error('Не вдалося завантажити історію користувача');
-      this.events = [];
     } finally {
-      this.loader.stop();
+      if (requestId === this.lastRequestId) this.loader.stop();
     }
   }
 }

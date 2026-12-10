@@ -1,15 +1,14 @@
 import { ROUTES } from '@/shared/config/routes';
 import { Specialization, SquadRole, User } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
-import { Link } from '@/shared/ui/atoms/link';
 import Image from 'next/image';
+import Link from 'next/link';
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { session } from '@/entities/session/session.state';
 import { specializationsApi, squadsApi } from '@/shared/sdk';
 import { InviteToSquadModal } from './invite-to-squad';
 import { inviteToSquadState } from '../state/invite-to-squad.state';
-import { View } from '@/features/view';
 import { SquadInviteList } from './accept-or-reject-invite';
 import { acceptOrRejectInviteState } from '../state/accept-or-reject-invite.state';
 import { Avatar } from '@/shared/ui/organisms/avatar';
@@ -28,8 +27,18 @@ import toast from 'react-hot-toast';
 import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
 import { SpecializationBadges, SpecializationOptionContent } from '@/entities/specialization/ui/specialization-badges';
 import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from '@/shared/ui/organisms/drawer';
-import { ChangeSocials } from '@/features/user/change-socials';
-import { Tab } from '@/shared/ui/moleculas/tab';
+
+import { EmptyState, hasSocials, PlayerAvatar, SocialLinks, SpecializationList } from './profile-elements';
+import {
+  BLOCK_CLASS_NAME,
+  BUTTON_CLASS_NAME,
+  getSideTheme,
+  HEADING_CLASS_NAME,
+  LIST_CLASS_NAME,
+  PANEL_CLASS_NAME,
+  SEGMENT_CLASS_NAME,
+  SOFT_BUTTON_CLASS_NAME,
+} from '@/shared/ui/design-system';
 
 type SquadProfileSubtab = 'members' | 'settings' | 'requests';
 
@@ -41,7 +50,7 @@ const areStringArraysEqual = (first: string[], second: string[]) => {
 };
 
 export const UserSquad: FC<{
-  user: User | null;
+  user: User;
   onSquadChanged?: () => void | Promise<void>;
 }> = observer(({ user, onSquadChanged }) => {
   const [subtab, setSubtab] = useState<SquadProfileSubtab>('members');
@@ -60,9 +69,9 @@ export const UserSquad: FC<{
     await session.fetchMe();
     await onSquadChanged?.();
   }, [onSquadChanged]);
-  if (!user) return null;
 
   const squad = user.squad;
+  const theme = getSideTheme(squad?.side?.type);
   const squadModel = useMemo(() => (squad ? new SquadModel(squad) : null), [squad]);
   const managedMember = squad?.members?.find(member => member.id === managedMemberId) ?? null;
   const hasPendingInvites = (user.squadInvites ?? []).some(invite => invite.status === 'PENDING');
@@ -245,26 +254,27 @@ export const UserSquad: FC<{
 
   if (!squad)
     return (
-      <div className="flex flex-col gap-2 justify-center">
-        Ви одинак.
-        <br />
-        Якщо бажаєте приєднатися до загону, оберіть загін зі списку та подайте заявку.
-        <Link href={ROUTES.squads} className="w-fit mx-auto">
-          <Button>Загони проекту</Button>
-        </Link>
-        <View.Condition if={hasPendingInvites}>
+      <>
+        {hasPendingInvites && (
           <SquadInviteList
             invitations={user.squadInvites || []}
             model={acceptOrRejectInviteState}
             onAccept={refreshSquadState}
             onReject={refreshSquadState}
           />
-        </View.Condition>
-      </div>
+        )}
+        <EmptyState
+          title="Ви поки без загону"
+          description="Якщо бажаєте приєднатися до загону, оберіть загін зі списку та подайте заявку.">
+          <Button asChild className={BUTTON_CLASS_NAME}>
+            <Link href={ROUTES.squads}>Загони проєкту</Link>
+          </Button>
+        </EmptyState>
+      </>
     );
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-black/60 p-4 shadow-md">
+    <div className={PANEL_CLASS_NAME}>
       <Dialog
         open={Boolean(leadershipTransferCandidate)}
         onOpenChange={open => !open && setLeadershipTransferCandidate(null)}>
@@ -294,89 +304,67 @@ export const UserSquad: FC<{
         </DialogContent>
       </Dialog>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row">
-            <div className="w-full shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black/70 sm:w-36">
-              <Image
-                src={squad.logo?.url || '/images/logo.webp'}
-                alt={squad.name}
-                width={144}
-                height={144}
-                className="aspect-square w-full object-cover"
-                unoptimized={!squad.logo?.url?.startsWith('https')}
-              />
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="min-w-0">
-                <div className="truncate text-lg font-semibold text-white">{squad.name}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                  {squad.tag && (
-                    <span className="inline-flex items-center rounded-full border border-white/15 bg-black/60 px-2 py-0.5 font-semibold uppercase tracking-[0.16em] text-zinc-200">
-                      {squad.tag}
-                    </span>
-                  )}
-                  <span className="rounded-full border border-white/10 bg-black/40 px-2 py-0.5">
-                    Активних: {squad.activeCount ?? 0}
-                  </span>
-                  <span
-                    className={cn(
-                      'rounded-full border px-2 py-0.5',
-                      squad.recruiting
-                        ? 'border-lime-500/40 bg-lime-500/10 text-lime-200'
-                        : 'border-zinc-600/60 bg-zinc-800/60 text-zinc-400',
-                    )}>
-                    {squad.recruiting ? 'Набір відкрито' : 'Набір закрито'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-            {canManageSquadMembers && (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="w-fit"
-                  onClick={() => {
-                    inviteToSquadState.visibility.open({ squad });
-                  }}>
-                  Запросити
-                </Button>
-                <InviteToSquadModal
-                  model={inviteToSquadState}
-                  onInviteSuccess={() => {
-                    void refreshSquadState();
-                  }}
-                />
-              </>
-            )}
-            <Button
-              size="sm"
-              variant="destructive"
-              className="w-fit"
-              onClick={() => {
-                leaveFromSquadState.visibility.open({
-                  squad,
-                  isLeader: user.id === squad.leader?.id,
-                });
-              }}>
-              Покинути
-            </Button>
-          </div>
+      <section className={cn(BLOCK_CLASS_NAME, 'flex flex-wrap items-center gap-x-3.5 gap-y-2.5 sm:gap-x-5')}>
+        <Image
+          src={squad.logo?.url || '/images/logo.webp'}
+          alt=""
+          width={72}
+          height={72}
+          className="size-13 object-contain"
+          unoptimized={!squad.logo?.url?.startsWith('https')}
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className={cn(HEADING_CLASS_NAME, 'wrap-anywhere')}>
+            {squad.tag && squad.tag !== squad.name && <span className={theme.text}>[{squad.tag}] </span>}
+            {squad.name}
+          </h2>
+          <p className="text-zinc-400">
+            {squad.activeCount ?? 0} активних із {squad.members?.length ?? 0}
+            <span className={cn('ml-4', squad.recruiting && 'text-lime-300')}>
+              {squad.recruiting ? 'Набір відкрито' : 'Набір закрито'}
+            </span>
+          </p>
         </div>
 
-        <ChangeSocials
-          socials={squad}
-          readonly
-          className="min-w-0 overflow-hidden border-t border-white/10 pt-3"
-          linksClassName="w-full min-w-0 max-w-full flex-nowrap overflow-x-auto pb-1"
-          onChange={() => undefined}
-        />
-      </div>
+        <div className="flex flex-wrap gap-2 max-lg:w-full sm:gap-2.5">
+          {canManageSquadMembers && (
+            <>
+              <Button
+                className={cn(BUTTON_CLASS_NAME, 'max-sm:flex-auto')}
+                onClick={() => {
+                  inviteToSquadState.visibility.open({ squad });
+                }}>
+                Запросити
+              </Button>
+              <InviteToSquadModal
+                model={inviteToSquadState}
+                onInviteSuccess={() => {
+                  void refreshSquadState();
+                }}
+              />
+            </>
+          )}
+          <Button asChild variant="secondary" className={cn(SOFT_BUTTON_CLASS_NAME, 'max-sm:flex-auto')}>
+            <Link href={ROUTES.squadById(squad.id)}>Сторінка загону</Link>
+          </Button>
+          <Button
+            variant="secondary"
+            className={cn(SOFT_BUTTON_CLASS_NAME, 'max-sm:flex-auto')}
+            onClick={() => {
+              leaveFromSquadState.visibility.open({
+                squad,
+                isLeader: user.id === squad.leader?.id,
+              });
+            }}>
+            Покинути
+          </Button>
+          {hasSocials(squad) && (
+            <div className="flex flex-wrap gap-2.5">
+              <SocialLinks socials={squad} />
+            </div>
+          )}
+        </div>
+      </section>
 
       <KickFromSquadModal
         model={kickFromSquadState}
@@ -505,97 +493,80 @@ export const UserSquad: FC<{
       </Drawer>
 
       {canManageSquadMembers && (
-        <div className="flex flex-wrap gap-1 border-t border-white/10 pt-3">
+        <div className="flex gap-1 max-sm:justify-between">
           {[
             { id: 'members' as const, label: 'Склад' },
-            { id: 'settings' as const, label: 'Налаштування' },
             { id: 'requests' as const, label: 'Заявки' },
+            { id: 'settings' as const, label: 'Налаштування загону' },
           ].map(tab => (
-            <Tab
+            <button
               key={tab.id}
-              isActive={subtab === tab.id}
-              className="w-auto items-center gap-2 rounded-md border-b-0 px-3 py-1.5 text-xs"
-              onClick={() => setSubtab(tab.id)}
-              title={
-                <>
-                  <span>{tab.label}</span>
-                  {tab.id === 'requests' && pendingJoinRequestsCount > 0 && (
-                    <span
-                      className={cn(
-                        'inline-flex size-5 items-center justify-center rounded-full border border-white/20 bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-zinc-100',
-                        subtab === tab.id ? 'bg-black/70' : 'bg-primary',
-                      )}>
-                      {pendingJoinRequestsCount}
-                    </span>
-                  )}
-                </>
-              }
-            />
+              type="button"
+              aria-pressed={subtab === tab.id}
+              className={cn(
+                SEGMENT_CLASS_NAME,
+                'h-11 px-2.5 text-[length:min(1rem,4.2vw)] sm:px-3.5',
+                subtab === tab.id && cn('text-white', theme.active),
+              )}
+              onClick={() => setSubtab(tab.id)}>
+              {tab.label}
+              {tab.id === 'requests' && pendingJoinRequestsCount > 0 && (
+                <span className={cn('ml-1.5', theme.text)}>{pendingJoinRequestsCount}</span>
+              )}
+            </button>
           ))}
         </div>
       )}
 
-      <div className="mt-2 flex flex-col gap-2">
-        {(!canManageSquadMembers || subtab === 'members') && (
-          <>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">Склад загону</span>
-            {Array.isArray(squad.members) && squad.members.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {[
-                  ...squad.members.filter(member => member.id === squad.leader?.id),
-                  ...(squadModel?.membersSortedByRole ?? []).filter(member => member.id !== squad.leader?.id),
-                ].map(member => (
-                  <li
-                    key={member.id}
-                    className="flex items-center gap-3 rounded-lg border border-white/10 bg-black/40 p-2 hover:bg-black/60 transition-colors">
-                    <Avatar src={member.avatar?.url} alt={member.nickname || member.id} size="sm" />
-                    <div className="flex-1 flex items-center gap-2 min-w-0">
-                      <UserNicknameText
-                        user={member}
-                        tag={squad.tag}
-                        sideType={squad.side?.type}
-                        className="text-sm text-zinc-200"
-                        link={true}
-                      />
-                      {member.id === user.id && (
-                        <span className="text-[10px] uppercase tracking-[0.16em] text-primary whitespace-nowrap">
-                          (ви)
-                        </span>
-                      )}
-                      <span className="rounded-full border border-white/10 bg-black/50 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                        {member.id === squad.leader?.id
-                          ? 'Лідер'
-                          : SquadModel.roleLabels[member.squadRole ?? SquadRole.MEMBER]}
-                      </span>
-                      <SpecializationBadges specializations={member.specializations} compact />
+      {(!canManageSquadMembers || subtab === 'members') &&
+        (Array.isArray(squad.members) && squad.members.length > 0 ? (
+          <ul className={cn(LIST_CLASS_NAME, 'grid gap-x-12 lg:grid-cols-2')}>
+            {[
+              ...squad.members.filter(member => member.id === squad.leader?.id),
+              ...(squadModel?.membersSortedByRole ?? []).filter(member => member.id !== squad.leader?.id),
+            ].map(member => (
+              <li
+                key={member.id}
+                className="flex min-w-0 items-center gap-3 border-b border-white/10 py-2 last:border-0 sm:gap-3.5 sm:py-1.5 lg:[&:nth-last-child(2):nth-child(odd)]:border-0">
+                <PlayerAvatar src={member.avatar?.url} className="sm:size-10" />
+                <div className="min-w-0 flex-1">
+                  <p className="leading-snug font-semibold wrap-anywhere">
+                    <UserNicknameText user={member} tag={squad.tag} sideType={squad.side?.type} />
+                    {member.id === user.id && <span className="ml-2 font-normal text-lime-300">ви</span>}
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[15px]">
+                    <span className="text-zinc-400">
+                      {member.id === squad.leader?.id
+                        ? 'Лідер'
+                        : SquadModel.roleLabels[member.squadRole ?? SquadRole.MEMBER]}
+                    </span>
+                    <SpecializationList specializations={member.specializations} />
+                  </div>
+                </div>
 
-                      {canManageSquadMembers && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="ml-auto"
-                          onClick={() => setManagedMemberId(member.id)}>
-                          Керувати
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="text-xs text-zinc-400">Інформація про учасників загону недоступна.</span>
-            )}
-          </>
-        )}
+                {canManageSquadMembers && (
+                  <Button
+                    variant="secondary"
+                    className={SOFT_BUTTON_CLASS_NAME}
+                    aria-label={`Керувати: ${member.nickname}`}
+                    onClick={() => setManagedMemberId(member.id)}>
+                    Керувати
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={cn(BLOCK_CLASS_NAME, 'text-zinc-400')}>Інформація про учасників загону недоступна.</p>
+        ))}
 
-        {canManageSquadMembers && subtab === 'settings' && (
-          <UpdateMySquadForm squad={squad} onUpdated={refreshSquadState} />
-        )}
+      {canManageSquadMembers && subtab === 'settings' && (
+        <UpdateMySquadForm squad={squad} onUpdated={refreshSquadState} />
+      )}
 
-        {canManageSquadMembers && subtab === 'requests' && (
-          <SquadJoinRequestList model={joinRequestsModel} onChanged={refreshSquadState} />
-        )}
-      </div>
+      {canManageSquadMembers && subtab === 'requests' && (
+        <SquadJoinRequestList model={joinRequestsModel} onChanged={refreshSquadState} />
+      )}
     </div>
   );
 });

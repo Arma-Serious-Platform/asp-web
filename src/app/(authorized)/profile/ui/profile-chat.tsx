@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
+import Link from 'next/link';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/uk';
 import toast from 'react-hot-toast';
 import { observer } from 'mobx-react-lite';
 import {
   CheckIcon,
+  ChevronLeftIcon,
   LoaderIcon,
   LogOutIcon,
-  MessageCircleIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -24,22 +25,26 @@ import { chatApi, usersApi } from '@/shared/sdk';
 import { Chat, ChatType, MissionCommentMessage, User } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
 import { Input } from '@/shared/ui/atoms/input';
-import { Avatar } from '@/shared/ui/organisms/avatar';
 import { cn } from '@/shared/utils/cn';
 import { MessageComposer, MessageComposerSubmitPayload } from '@/features/chat/message-composer/message-composer';
-import { MessageContent } from '@/entities/comment/lexical-message';
+import { getMessageText, MessageContent } from '@/entities/comment/lexical-message';
 import { MessageAttachmentItem, normalizeMessageAttachments } from '@/entities/attachment/ui/attachment';
 import { MessageAttachments } from '@/entities/attachment/ui/message-attachments';
 import { UserNicknameText } from '@/entities/user/ui/user-text';
 import { session } from '@/entities/session/session.state';
 import { env } from '@/shared/config/env';
+import { ROUTES } from '@/shared/config/routes';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { PlayerAvatar } from './profile-elements';
+import { ICON_BUTTON_CLASS_NAME, SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
 
 dayjs.extend(relativeTime);
 dayjs.locale('uk');
 
 type ProfileChatProps = {
   initialUserId?: string;
+  /** Колір обраного чату та власних повідомлень. */
+  activeClassName?: string;
   onInitialUserHandled?: () => void;
 };
 
@@ -218,7 +223,20 @@ const getArrayPayload = (value: unknown): unknown[] => {
   return [];
 };
 
-export const ProfileChat = observer(function ProfileChat({ initialUserId, onInitialUserHandled }: ProfileChatProps) {
+/** Текст останнього повідомлення для списку чатів. */
+const getMessagePreview = (message: ChatMessage | null) => {
+  if (!message) return undefined;
+
+  return getMessageText(message.message).trim() || (message.attachments?.length ? 'Вкладення' : 'Повідомлення');
+};
+
+export const ProfileChat = observer(function ProfileChat({
+  initialUserId,
+  activeClassName,
+  onInitialUserHandled,
+}: ProfileChatProps) {
+  const [isChatOpen, setIsChatOpen] = useState(Boolean(initialUserId));
+  const [lastMessageById, setLastMessageById] = useState<Record<string, string>>({});
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -254,6 +272,7 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
   const socketRef = useRef<Socket | null>(null);
   const activeChatIdRef = useRef<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const chatSectionRef = useRef<HTMLElement>(null);
 
   const activeChat = useMemo(() => chats.find(chat => chat.id === activeChatId) ?? null, [activeChatId, chats]);
   const currentUserId = session.user?.data?.id;
@@ -400,6 +419,7 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
       }
 
       const existingChatId = directChatByUserId[targetUser.id];
+      setIsChatOpen(true);
       if (existingChatId) {
         setActiveChatId(existingChatId);
         return;
@@ -496,6 +516,7 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
       }
 
       setActiveChatId(chat.id);
+      setIsChatOpen(true);
       setIsCreateChatDialogOpen(false);
       setSelectedUserIdsForNewChat([currentUserId]);
       setNewChatName('');
@@ -650,6 +671,7 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
         const { data } = await chatApi.findChats();
         const rawChats = getArrayPayload(data);
         const nextActivityById: Record<string, string> = {};
+        const nextLastMessageById: Record<string, string> = {};
         const normalizedChats = rawChats
           .map(item => {
             const chat = normalizeChat(item);
@@ -663,6 +685,9 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
               chat.updatedAt ??
               chat.createdAt;
 
+            const lastMessageText = getMessagePreview(normalizeChatMessage(lastMessage, chat.id));
+            if (lastMessageText) nextLastMessageById[chat.id] = lastMessageText;
+
             if (activityAt) {
               nextActivityById[chat.id] = activityAt;
             }
@@ -671,16 +696,16 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
           .filter((chat): chat is Chat => Boolean(chat));
 
         setChatActivityById(nextActivityById);
+        setLastMessageById(nextLastMessageById);
         const sortedChats = [...normalizedChats].sort(
           (a, b) =>
             dayjs(nextActivityById[b.id] ?? b.updatedAt ?? b.createdAt).valueOf() -
             dayjs(nextActivityById[a.id] ?? a.updatedAt ?? a.createdAt).valueOf(),
         );
 
-        setChats(sortedChats);
-        if (!activeChatId && sortedChats.length > 0) {
-          setActiveChatId(sortedChats[0].id);
-        }
+        // Чат із профілю гравця міг відкритися раніше, ніж завантажився список.
+        setChats(prev => [...prev.filter(chat => !sortedChats.some(item => item.id === chat.id)), ...sortedChats]);
+        setActiveChatId(current => current ?? sortedChats[0]?.id ?? null);
         await hydrateDirectChatPartners(sortedChats);
       } catch (error) {
         console.error(error);
@@ -904,6 +929,15 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
   }, [activeChatId]);
 
   useEffect(() => {
+    const last = messages.at(-1);
+    if (last) {
+      setLastMessageById(current => ({ ...current, [last.chatId]: getMessagePreview(last) ?? '' }));
+    } else if (activeChatId && !isMessagesLoading) {
+      setLastMessageById(({ [activeChatId]: _, ...rest }) => rest);
+    }
+  }, [activeChatId, isMessagesLoading, messages]);
+
+  useEffect(() => {
     const container = messagesContainerRef.current;
     if (!container) return;
 
@@ -911,243 +945,277 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
       top: container.scrollHeight,
       behavior: 'instant',
     });
-  }, [activeChatId, messages]);
+  }, [activeChatId, isChatOpen, messages]);
+
+  useEffect(() => {
+    // На телефоні шапка профілю займає пів екрана: показуємо чат разом із полем для відповіді.
+    if (!isChatOpen || !activeChatId || !window.matchMedia('(width < 48rem)').matches) return;
+
+    chatSectionRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
+  }, [activeChatId, isChatOpen]);
 
   return (
-    <div className="flex min-h-0 flex-col gap-4">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">Чат</div>
-      <div className="grid h-[calc(100vh-220px)] max-h-[calc(100vh-220px)] min-h-[420px] grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-white/10 bg-black/40">
-          <div className="border-b border-white/10 px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">
-            Діалоги
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
-            <Button
-              className="mb-2 w-full justify-start gap-2"
-              disabled={isUsersLoading || isCreatingChat || !currentUserId}
-              onClick={() => {
-                if (!currentUserId) {
-                  toast.error('Не вдалося визначити поточного користувача');
-                  return;
-                }
-                setSelectedUserIdsForNewChat([currentUserId]);
-                setNewChatUserSearch('');
-                setNewChatName('');
-                setIsCreateChatDialogOpen(true);
-              }}>
-              <PlusIcon className="size-4" />
-              Створити чат
-            </Button>
+    <div className="pt-2.5 sm:pt-3">
+      {/* На телефоні видно або список, або відкритий чат. */}
+      <div className="grid h-[clamp(26rem,calc(100dvh-11.5rem),46rem)] gap-3 md:h-[clamp(22rem,calc(100dvh-var(--profile-chat-top,29.5rem)),56rem)] md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <aside
+          className={cn(
+            'flex min-h-0 flex-col rounded-2xl bg-white/5.5 p-3 sm:p-4',
+            isChatOpen && activeChat && 'max-md:hidden',
+          )}>
+          <Button
+            variant="secondary"
+            className={cn(SOFT_BUTTON_CLASS_NAME, 'mb-2.5 w-full')}
+            disabled={isUsersLoading || isCreatingChat || !currentUserId}
+            onClick={() => {
+              if (!currentUserId) {
+                toast.error('Не вдалося визначити поточного користувача');
+                return;
+              }
+              setSelectedUserIdsForNewChat([currentUserId]);
+              setNewChatUserSearch('');
+              setNewChatName('');
+              setIsCreateChatDialogOpen(true);
+            }}>
+            <PlusIcon className="size-5" />
+            Створити чат
+          </Button>
+          <div className="min-h-0 flex-1 overflow-y-auto">
             {isChatsLoading || isUsersLoading ? (
-              <div className="flex items-center justify-center py-8 text-zinc-500">
-                <LoaderIcon className="size-4 animate-spin" />
+              <div className="flex items-center justify-center py-8 text-zinc-400">
+                <LoaderIcon className="size-5 animate-spin" />
               </div>
+            ) : chats.length === 0 ? (
+              <p className="py-2 text-zinc-400">
+                У вас поки немає чатів. Створіть перший або напишіть гравцю з його профілю.
+              </p>
             ) : (
-              <>
-                <div className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                  Існуючі чати
-                </div>
-                {chats.length === 0 ? (
-                  <div className="mb-2 px-2 py-2 text-xs text-zinc-500">У вас поки немає чатів</div>
-                ) : (
-                  chats.map(chat => (
-                    <Button
-                      key={chat.id}
-                      variant={chat.id === activeChatId ? 'default' : 'ghost'}
-                      className="mb-1 h-auto justify-start px-2 py-2 text-left"
-                      onClick={() => setActiveChatId(chat.id)}>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <MessageCircleIcon className="size-4 shrink-0" />
-                        <span className="truncate text-xs">{resolveChatTitle(chat)}</span>
-                      </div>
-                    </Button>
-                  ))
-                )}
-              </>
+              <ul className="flex flex-col gap-0.5">
+                {chats.map(chat => (
+                  <li key={chat.id}>
+                    <button
+                      type="button"
+                      aria-current={chat.id === activeChatId}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left outline-none hover:bg-white/6 focus-visible:ring-2 focus-visible:ring-lime-500 focus-visible:ring-inset',
+                        chat.id === activeChatId && activeClassName,
+                      )}
+                      onClick={() => {
+                        setActiveChatId(chat.id);
+                        setIsChatOpen(true);
+                      }}>
+                      {chat.type === ChatType.GROUP ? (
+                        <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-white/10">
+                          <UsersIcon className="size-6 text-zinc-300" />
+                        </span>
+                      ) : (
+                        <PlayerAvatar src={userByChatId[chat.id]?.avatar?.url} />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{resolveChatTitle(chat)}</span>
+                        <span className="block truncate text-[15px] text-zinc-400">
+                          {lastMessageById[chat.id] ?? 'Повідомлень поки немає'}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </aside>
 
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-white/10 bg-black/40">
-          <div className="border-b border-white/10 px-3 py-2">
-            {activeChat ? (
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  {isRenamingChat ? (
-                    <Input
-                      value={renameChatName}
-                      onChange={event => setRenameChatName(event.target.value)}
-                      placeholder="Назва чату"
-                      className="h-8"
-                      disabled={isSavingChatRename}
-                    />
-                  ) : (
-                    <div className="truncate text-sm font-semibold text-white">{resolveChatTitle(activeChat)}</div>
-                  )}
-                </div>
+        <section
+          ref={chatSectionRef}
+          className={cn(
+            'flex scroll-mt-20 min-h-0 min-w-0 flex-col rounded-2xl bg-white/5.5 p-3.5 sm:p-5',
+            !(isChatOpen && activeChat) && 'max-md:hidden',
+          )}>
+          {activeChat && (
+            <div className="mb-3 flex min-h-11 items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="До списку чатів"
+                className="size-11 md:hidden"
+                onClick={() => setIsChatOpen(false)}>
+                <ChevronLeftIcon className="size-6" />
+              </Button>
+              <div className="min-w-0 flex-1">
                 {isRenamingChat ? (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-8"
-                      onClick={saveChatRename}
-                      disabled={isSavingChatRename}>
-                      {isSavingChatRename ? (
-                        <LoaderIcon className="size-4 animate-spin" />
-                      ) : (
-                        <CheckIcon className="size-4" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-8"
-                      onClick={cancelRenameChat}
-                      disabled={isSavingChatRename}>
-                      <XIcon className="size-4" />
-                    </Button>
-                  </>
+                  <Input
+                    value={renameChatName}
+                    onChange={event => setRenameChatName(event.target.value)}
+                    placeholder="Назва чату"
+                    className="h-11 px-3 text-base"
+                    disabled={isSavingChatRename}
+                  />
                 ) : (
-                  <>
-                    {activeChat.type === ChatType.GROUP && isActiveChatCreator && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        title="Додати учасників"
-                        onClick={() => {
-                          setSelectedMemberIds([]);
-                          setAddMembersSearch('');
-                          setIsAddMembersDialogOpen(true);
-                        }}>
-                        <UserPlusIcon className="size-4" />
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="icon" className="size-8" onClick={startRenameChat}>
-                      <PencilIcon className="size-4" />
-                    </Button>
-                    {isActiveChatCreator ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-red-300 hover:bg-red-500/10 hover:text-red-200"
-                        title="Видалити чат"
-                        onClick={() => setIsConfirmDeleteOpen(true)}>
-                        <Trash2Icon className="size-4" />
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200"
-                        title="Вийти з чату"
-                        onClick={() => setIsConfirmLeaveOpen(true)}>
-                        <LogOutIcon className="size-4" />
-                      </Button>
-                    )}
-                  </>
+                  <h2 className="truncate text-[1.375rem] font-bold">{resolveChatTitle(activeChat)}</h2>
                 )}
               </div>
-            ) : (
-              <div className="text-sm font-semibold text-white">Оберіть чат</div>
-            )}
-          </div>
+              {isRenamingChat ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className={ICON_BUTTON_CLASS_NAME}
+                    aria-label="Зберегти назву"
+                    onClick={saveChatRename}
+                    disabled={isSavingChatRename}>
+                    {isSavingChatRename ? (
+                      <LoaderIcon className="size-4 animate-spin" />
+                    ) : (
+                      <CheckIcon className="size-4" />
+                    )}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className={ICON_BUTTON_CLASS_NAME}
+                    aria-label="Скасувати перейменування"
+                    onClick={cancelRenameChat}
+                    disabled={isSavingChatRename}>
+                    <XIcon className="size-4" />
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {activeChat.type === ChatType.GROUP && isActiveChatCreator && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className={ICON_BUTTON_CLASS_NAME}
+                      title="Додати учасників"
+                      aria-label="Додати учасників"
+                      onClick={() => {
+                        setSelectedMemberIds([]);
+                        setAddMembersSearch('');
+                        setIsAddMembersDialogOpen(true);
+                      }}>
+                      <UserPlusIcon className="size-4" />
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={ICON_BUTTON_CLASS_NAME}
+                    title="Перейменувати чат"
+                    aria-label="Перейменувати чат"
+                    onClick={startRenameChat}>
+                    <PencilIcon className="size-4" />
+                  </Button>
+                  {isActiveChatCreator ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className={cn(ICON_BUTTON_CLASS_NAME, 'text-red-300')}
+                      title="Видалити чат"
+                      aria-label="Видалити чат"
+                      onClick={() => setIsConfirmDeleteOpen(true)}>
+                      <Trash2Icon className="size-4" />
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className={cn(ICON_BUTTON_CLASS_NAME, 'text-amber-300')}
+                      title="Вийти з чату"
+                      aria-label="Вийти з чату"
+                      onClick={() => setIsConfirmLeaveOpen(true)}>
+                      <LogOutIcon className="size-4" />
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
-          <div ref={messagesContainerRef} className="min-h-0 flex-1 overflow-y-auto p-3">
+          <div ref={messagesContainerRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1 pb-4">
             {!activeChat ? (
-              <div className="py-8 text-center text-sm text-zinc-500">Оберіть діалог зліва</div>
+              <p className="py-3 text-zinc-400">Оберіть чат зі списку</p>
             ) : isMessagesLoading ? (
-              <div className="flex items-center justify-center py-8 text-zinc-500">
-                <LoaderIcon className="size-4 animate-spin" />
+              <div className="flex items-center justify-center py-8 text-zinc-400">
+                <LoaderIcon className="size-5 animate-spin" />
               </div>
             ) : messages.length === 0 ? (
-              <div className="py-8 text-center text-sm text-zinc-500">Повідомлень поки немає</div>
+              <p className="mt-auto text-zinc-400">Повідомлень поки немає</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="mt-auto flex flex-col gap-3">
                 {messages.map(message => {
                   const isOwnMessage = Boolean(currentUserId && message.userId === currentUserId);
                   const isEditing = editingMessageId === message.id;
+                  const author = message.user ?? (isOwnMessage ? undefined : activeChatUser);
+                  const sentAt = dayjs(message.createdAt ?? message.updatedAt);
 
                   return (
-                    <li key={message.id} className={cn('flex w-full', isOwnMessage ? 'justify-end' : 'justify-start')}>
+                    <li key={message.id} className={cn('flex gap-3', isOwnMessage && 'justify-end')}>
+                      {!isOwnMessage && (
+                        <Link
+                          href={author ? ROUTES.user.profileById(author.id) : '#'}
+                          aria-label={`Профіль: ${author?.nickname ?? 'користувач'}`}
+                          className="shrink-0 self-start">
+                          <PlayerAvatar src={author?.avatar?.url} className="size-10" />
+                        </Link>
+                      )}
                       <article
                         className={cn(
-                          'group relative flex w-[75%] gap-3 rounded-lg px-3 py-2',
-                          isOwnMessage ? 'bg-primary/20' : 'bg-white/4',
+                          'group flex min-w-0 flex-col',
+                          isEditing ? 'w-full' : 'max-w-[85%] lg:max-w-[75%]',
+                          isOwnMessage && !isEditing && 'items-end',
                         )}>
-                        {!isEditing && (
-                          <Avatar
-                            toProfileId={message.user?.id}
-                            src={message.user?.avatar?.url ?? undefined}
-                            alt={message.user?.nickname ?? ''}
-                            size="sm"
+                        {isEditing ? (
+                          <MessageComposer
+                            editingKey={message.id}
+                            initialState={message.message}
+                            existingAttachments={message.attachments}
+                            submitLabel="Зберегти"
+                            clearOnSubmit={false}
+                            disabled={composerDisabled}
+                            maxCharacters={250}
+                            showCancel
+                            onCancel={() => setEditingMessageId(null)}
+                            onSubmit={payload => handleUpdateMessage(message, payload)}
                           />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          {!isEditing && (
-                            <div className="mb-1 flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-semibold text-zinc-100">
-                                {message.user ? (
-                                  <UserNicknameText user={message.user} link />
-                                ) : activeChatUser ? (
-                                  <UserNicknameText user={activeChatUser} link />
-                                ) : (
-                                  'Користувач'
-                                )}
-                              </span>
-                              <span className="text-[11px] text-zinc-500">
-                                {dayjs(message.createdAt ?? message.updatedAt).isValid()
-                                  ? dayjs(message.createdAt ?? message.updatedAt).fromNow()
-                                  : ''}
-                              </span>
-                              {message.editedAt && <span className="text-[11px] text-zinc-500">(ред.)</span>}
-                            </div>
-                          )}
-                          {isEditing ? (
-                            <MessageComposer
-                              editingKey={message.id}
-                              initialState={message.message}
-                              existingAttachments={message.attachments}
-                              submitLabel="Зберегти"
-                              clearOnSubmit={false}
-                              disabled={composerDisabled}
-                              maxCharacters={250}
-                              showCancel
-                              onCancel={() => setEditingMessageId(null)}
-                              onSubmit={payload => handleUpdateMessage(message, payload)}
-                            />
-                          ) : (
-                            <>
+                        ) : (
+                          <>
+                            <p className="mb-1 flex flex-wrap gap-x-2 text-sm text-zinc-400">
+                              {!isOwnMessage && (
+                                <span className="font-semibold">
+                                  {author ? <UserNicknameText user={author} /> : 'Користувач'}
+                                </span>
+                              )}
+                              {sentAt.isValid() && <span>{sentAt.fromNow()}</span>}
+                              {message.editedAt && <span>(ред.)</span>}
+                            </p>
+                            <div
+                              className={cn(
+                                'max-w-full min-w-0 rounded-2xl px-3.5 py-2 wrap-anywhere',
+                                isOwnMessage ? activeClassName : 'bg-white/10',
+                              )}>
                               <MessageContent message={message.message} />
                               <MessageAttachments attachments={message.attachments} />
-                            </>
-                          )}
-                        </div>
-                        {isOwnMessage && !isEditing && !isCommunicationMuted && (
-                          <div className="absolute right-1 top-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="size-8 p-0"
-                              onClick={() => setEditingMessageId(message.id)}
-                              aria-label="Редагувати повідомлення"
-                              title="Редагувати повідомлення">
-                              <PencilIcon className="size-4 text-zinc-300" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="size-8 p-0"
-                              disabled={isSending || isDeletingMessage}
-                              onClick={() => setMessageToDelete(message)}
-                              aria-label="Видалити повідомлення"
-                              title="Видалити повідомлення">
-                              <Trash2Icon className="size-4 text-red-400" />
-                            </Button>
-                          </div>
+                            </div>
+                            {isOwnMessage && !isCommunicationMuted && (
+                              <div className="flex gap-4 text-sm text-zinc-400 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+                                <button
+                                  type="button"
+                                  className="min-h-8 cursor-pointer hover:text-white"
+                                  aria-label="Редагувати повідомлення"
+                                  onClick={() => setEditingMessageId(message.id)}>
+                                  Редагувати
+                                </button>
+                                <button
+                                  type="button"
+                                  className="min-h-8 cursor-pointer hover:text-red-300"
+                                  disabled={isSending || isDeletingMessage}
+                                  aria-label="Видалити повідомлення"
+                                  onClick={() => setMessageToDelete(message)}>
+                                  Видалити
+                                </button>
+                              </div>
+                            )}
+                          </>
                         )}
                       </article>
                     </li>
@@ -1157,18 +1225,18 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
             )}
           </div>
 
-          {activeChat && (
-            <div className="border-t border-white/10 p-2">
-              {isCommunicationMuted && (
-                <div className="mb-2 text-xs text-amber-300">
-                  Вам заборонено писати повідомлення на час блокування
-                  {session.user?.data?.bannedUntil
-                    ? ` до ${dayjs(session.user?.data.bannedUntil).format('DD.MM.YYYY HH:mm')}`
-                    : ''}
-                  .
-                </div>
-              )}
+          {activeChat &&
+            (isCommunicationMuted ? (
+              <p className="py-3.5 text-amber-300">
+                Вам заборонено писати повідомлення на час блокування
+                {session.user?.data?.bannedUntil
+                  ? ` до ${dayjs(session.user?.data.bannedUntil).format('DD.MM.YYYY HH:mm')}`
+                  : ''}
+                .
+              </p>
+            ) : (
               <MessageComposer
+                className="shrink-0 [&_:has(>[contenteditable])]:min-h-11 [&_[contenteditable]]:max-h-28 [&_[contenteditable]]:min-h-11"
                 placeholder="Напишіть повідомлення..."
                 maxCharacters={250}
                 disabled={composerDisabled}
@@ -1202,8 +1270,7 @@ export const ProfileChat = observer(function ProfileChat({ initialUserId, onInit
                   }
                 }}
               />
-            </div>
-          )}
+            ))}
         </section>
       </div>
 
