@@ -1,45 +1,60 @@
 'use client';
 
 import { LoaderIcon } from 'lucide-react';
-
-import { FC, useCallback, useEffect, useState } from 'react';
-
 import { observer } from 'mobx-react-lite';
+import { parseAsString, useQueryState } from 'nuqs';
+import { Suspense, useEffect, useRef, useState } from 'react';
 
+import { session } from '@/entities/session/session.state';
+import { SquadModel } from '@/entities/squad/squad.model';
+import { squadsApi } from '@/shared/sdk';
+import { SideType, Squad, SquadJoinRequest } from '@/shared/sdk/types';
+import { Switch } from '@/shared/ui/atoms/switch';
+import { cn } from '@/shared/utils/cn';
 import { Layout } from '@/widgets/layout';
 
-import { SquadListingCard } from '@/app/squads/ui/squad-listing-card';
-
 import { squadsPageState } from './state/squads-page.state';
-import { SideType, Squad, SquadJoinRequest } from '@/shared/sdk/types';
-import { cn } from '@/shared/utils/cn';
-import { session } from '@/entities/session/session.state';
-import { squadsApi } from '@/shared/sdk';
+import { SideTab, SideTabs, SquadGroup } from './ui/squad-picker';
+import { SquadStage } from './ui/squad-stage';
+import { PAGE_GUTTER_CLASS_NAME, PAGE_WIDTH_CLASS_NAME } from '@/shared/ui/design-system';
 
-const NoSquadsInformer: FC<{
-  type: SideType;
-  name?: string | null;
-}> = ({ type, name }) => (
-  <div
-    className={cn('rounded-md border py-2 text-xs px-3', {
-      'text-blue-100/80 border-blue-500/40 bg-blue-500/5': type === SideType.BLUE,
-      'text-red-100/80 border-red-500/40 bg-red-500/5': type === SideType.RED,
-    })}>
-    Наразі немає загонів, закріплених за {name || 'цією стороною'}.
+const formatSquadsCount = (count: number) => {
+  const form = new Intl.PluralRules('uk').select(count);
+
+  return `${count} ${form === 'one' ? 'загін' : form === 'few' ? 'загони' : 'загонів'}`;
+};
+
+const SquadsLoader = () => (
+  <div className="flex flex-1 items-center justify-center py-24">
+    <LoaderIcon className="size-8 animate-spin text-zinc-300" />
   </div>
 );
 
-const getSideSquadStats = (squads: Squad[]) =>
-  squads.reduce(
-    (stats, squad) => ({
-      active: stats.active + (squad.activeCount ?? 0),
-      total: stats.total + (squad._count?.members ?? squad.members?.length ?? 0),
-    }),
-    { active: 0, total: 0 },
-  );
+/** Світло сторін на фоні: яскравіше з боку обраного загону. */
+const SideLights = ({ sideType }: { sideType?: SideType }) => (
+  <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-black/45">
+    <div
+      className={cn(
+        'absolute inset-0 bg-[radial-gradient(60vw_90vh_at_-8%_50%,rgba(37,99,235,0.6),transparent_70%)] transition-opacity duration-500',
+        sideType === SideType.BLUE ? 'opacity-100' : 'opacity-35',
+      )}
+    />
+    <div
+      className={cn(
+        'absolute inset-0 bg-[radial-gradient(60vw_90vh_at_108%_50%,rgba(220,38,38,0.55),transparent_70%)] transition-opacity duration-500',
+        sideType === SideType.RED ? 'opacity-100' : 'opacity-35',
+      )}
+    />
+  </div>
+);
 
-const SquadsPage = observer(() => {
+const SquadsContent = observer(() => {
+  const [squadTag, setSquadTag] = useQueryState('squad', parseAsString);
+  const [onlyRecruiting, setOnlyRecruiting] = useState(false);
   const [joinRequests, setJoinRequests] = useState<SquadJoinRequest[]>([]);
+  const [sideTab, setSideTab] = useState<SideType | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const shouldFocusSelectedRef = useRef(false);
 
   useEffect(() => {
     void squadsPageState.init();
@@ -66,146 +81,191 @@ const SquadsPage = observer(() => {
     void loadJoinRequests();
   }, [canRequestToJoin]);
 
-  const getPendingRequestForSquad = useCallback(
-    (squad: Squad) =>
-      joinRequests.find(request => request.squadId === squad.id && request.status === 'PENDING') ??
-      squad.joinRequests?.find(request => request.userId === currentUserId && request.status === 'PENDING') ??
-      null,
-    [currentUserId, joinRequests],
-  );
+  const getPendingRequestForSquad = (squad: Squad) =>
+    joinRequests.find(request => request.squadId === squad.id && request.status === 'PENDING') ??
+    squad.joinRequests?.find(request => request.userId === currentUserId && request.status === 'PENDING') ??
+    null;
 
-  const handleJoinRequestCreated = useCallback((request: SquadJoinRequest) => {
+  const handleJoinRequestCreated = (request: SquadJoinRequest) => {
     setJoinRequests(current => [...current.filter(item => item.id !== request.id), request]);
+  };
+
+  const { orderedSquads, unassignedSquads, blueSide, redSide, blueStats, redStats } = squadsPageState;
+  const selectable = onlyRecruiting ? orderedSquads.filter(squad => squad.data.recruiting) : orderedSquads;
+  const selected = selectable.find(squad => squad.data.tag === squadTag);
+  const selectedId = selected?.id;
+  const activeSideTab = sideTab ?? selected?.sideType ?? SideType.BLUE;
+
+  const selectSquad = (squad: SquadModel) => {
+    setSideTab(squad.sideType);
+    void setSquadTag(squad.data.tag);
+  };
+
+  const handleOnlyRecruitingChange = (checked: boolean) => {
+    setOnlyRecruiting(checked);
+    if (checked && selected && !selected.data.recruiting) void setSquadTag(null);
+  };
+
+  useEffect(() => {
+    const button = pickerRef.current?.querySelector<HTMLButtonElement>(`[data-squad-id="${selectedId}"]`);
+    if (!button) return;
+
+    if (shouldFocusSelectedRef.current) {
+      shouldFocusSelectedRef.current = false;
+      button.focus({ preventScroll: true });
+    }
+
+    // Довгий список гортається всередині себе, сама сторінка лишається на місці.
+    const list = button.closest('[data-squad-list]');
+    if (!list || list.scrollHeight <= list.clientHeight) return;
+
+    const listRect = list.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    if (buttonRect.top >= listRect.top && buttonRect.bottom <= listRect.bottom) return;
+
+    list.scrollBy({
+      top: buttonRect.top + buttonRect.height / 2 - (listRect.top + listRect.height / 2),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }, [selectedId]);
+
+  // Стрілки ← → гортають загони, якщо фокус не зайнятий іншим елементом.
+  const handleArrowKey = (event: KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const { activeElement } = document;
+    const isPickerFocused = Boolean(pickerRef.current?.contains(activeElement));
+
+    if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !selectable.length) return;
+    if (activeElement !== document.body && !isPickerFocused) return;
+
+    event.preventDefault();
+
+    const index = selectable.findIndex(squad => squad.id === selectedId);
+    // Поки нічого не обрано, → починає з першого загону, а ← з останнього.
+    const nextIndex = index === -1 && step === -1 ? selectable.length - 1 : index + step;
+
+    // Фокус переходить після рендеру: загін може бути на ще прихованій вкладці.
+    shouldFocusSelectedRef.current = Boolean(activeElement?.closest('[data-squad-id]'));
+    selectSquad(selectable[(nextIndex + selectable.length) % selectable.length]);
+  };
+  const handleArrowKeyRef = useRef(handleArrowKey);
+
+  useEffect(() => {
+    handleArrowKeyRef.current = handleArrowKey;
+  });
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => handleArrowKeyRef.current(event);
+
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  const isInitialLoading =
-    (squadsPageState.squads.loader.isLoading && squadsPageState.squads.data.length === 0) ||
-    (squadsPageState.sides.pagination.loader.isLoading && squadsPageState.sides.pagination.data.length === 0);
-  const blueSideName = squadsPageState.blueSide?.name;
-  const redSideName = squadsPageState.redSide?.name;
+  const sideTabs: SideTab[] = [
+    { sideType: SideType.BLUE, title: blueSide?.name, caption: `${blueStats.active} активних` },
+    { sideType: SideType.RED, title: redSide?.name, caption: `${redStats.active} активних` },
+  ];
+
+  if (unassignedSquads.length > 0) {
+    sideTabs.push({
+      sideType: SideType.UNASSIGNED,
+      title: 'Незалежні',
+      caption: formatSquadsCount(unassignedSquads.length),
+    });
+  }
+
+  // Приховані вкладки лишаються в розкладці, щоб висота панелі не стрибала при перемиканні.
+  const getTabClassName = (sideType: SideType) =>
+    cn('max-xl:col-start-1 max-xl:row-start-1', sideType !== activeSideTab && 'max-xl:invisible');
+
+  const groupProps = { selectedId, onlyRecruiting, onSelect: selectSquad };
 
   return (
-    <Layout className="w-full mx-auto">
-      <div className="container mx-auto mt-6 flex w-full flex-col gap-6 px-4">
-        <header className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold leading-tight tracking-tight">Загони проєкту</h1>
-          <p className="max-w-2xl text-sm text-zinc-300">
-            {blueSideName ? <span className="font-semibold text-blue-400">{blueSideName}</span> : null}
-            {blueSideName && redSideName ? ' та ' : null}
-            {redSideName ? <span className="font-semibold text-red-400">{redSideName}</span> : null}
-            {blueSideName || redSideName ? ' протистоять одна одній. ' : null}
-            Незалежні загони мають менший пріоритет займання слотів перед початком гри.
-          </p>
-        </header>
+    <>
+      <SideLights sideType={selected?.sideType} />
 
-        <div className="paper relative overflow-hidden rounded-xl border px-4 py-5 shadow-xl">
-          <div className="pointer-events-none absolute -left-20 -top-32 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl" />
-          <div className="pointer-events-none absolute -right-24 -bottom-40 h-72 w-72 rounded-full bg-red-500/10 blur-3xl" />
+      <div className={cn(PAGE_GUTTER_CLASS_NAME, 'flex flex-1 flex-col pt-3 xl:pb-4 xl:short:pb-2')}>
+        <div className={cn(PAGE_WIDTH_CLASS_NAME, 'flex flex-1 flex-col')}>
+          <header className="relative z-10 flex min-h-11 items-center justify-between gap-4">
+            <h1 className="text-3xl leading-tight font-bold tracking-tight">
+              Загони<span className="max-sm:hidden"> проєкту</span>
+            </h1>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-zinc-200 sm:text-base">
+              <Switch checked={onlyRecruiting} onCheckedChange={handleOnlyRecruitingChange} />
+              Лише з відкритим набором
+            </label>
+          </header>
 
-          {isInitialLoading ? (
-            <div className="relative flex min-h-[50vh] items-center justify-center py-12">
-              <LoaderIcon className="h-8 w-8 animate-spin text-zinc-300" />
-            </div>
+          {!squadsPageState.isLoaded ? (
+            <SquadsLoader />
+          ) : orderedSquads.length === 0 ? (
+            <p className="flex flex-1 items-center justify-center py-24 text-zinc-300">Загонів поки немає</p>
           ) : (
-            <div className="relative flex flex-col gap-6">
-              <div className="grid items-center gap-4 lg:grid-cols-[1fr_auto_1fr]">
-                <div className="flex items-center gap-2">
-                  <span className="h-7 w-1 rounded-full bg-blue-500/70 shadow-[0_0_18px_rgba(59,130,246,0.8)]" />
-                  <div className="flex flex-col">
-                    <span className="text-xl font-semibold text-blue-200 drop-shadow-[0_0_12px_rgba(37,99,235,0.75)]">
-                      {blueSideName}
-                    </span>
-                  </div>
-                </div>
-                <div className="relative flex items-center justify-center rounded-full border border-white/15 bg-black/80 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-200 shadow-[0_0_30px_rgba(0,0,0,0.85)] backdrop-blur-xl">
-                  <span className="absolute inset-[2px] rounded-full bg-linear-to-r from-blue-500/20 via-white/5 to-red-500/25" />
-                  <span className="relative whitespace-nowrap">
-                    <span className="text-blue-200">
-                      {squadsPageState.blueStats.active}/{squadsPageState.blueStats.total}
-                    </span>
-                    <span className="mx-2 text-zinc-400">VS</span>
-                    <span className="text-red-200">
-                      {squadsPageState.redStats.active}/{squadsPageState.redStats.total}
-                    </span>
-                  </span>
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <div className="flex flex-col text-right">
-                    <span className="text-xl font-semibold text-red-200 drop-shadow-[0_0_12px_rgba(220,38,38,0.8)]">
-                      {redSideName}
-                    </span>
-                  </div>
-                  <span className="h-7 w-1 rounded-full bg-red-500/70 shadow-[0_0_18px_rgba(239,68,68,0.9)]" />
-                </div>
-              </div>
+            <div className="flex flex-1 flex-col xl:grid xl:grid-cols-[19.5rem_minmax(0,1fr)_19.5rem] xl:grid-rows-[1fr_auto] xl:gap-x-6">
+              <SquadStage
+                squad={selected}
+                stats={squadsPageState.totalStats}
+                canRequestToJoin={canRequestToJoin}
+                pendingJoinRequest={selected ? getPendingRequestForSquad(selected.data) : null}
+                onJoinRequestCreated={handleJoinRequestCreated}
+                // На десктопі емблема заходить у порожню середину рядка із заголовком.
+                className="flex-1 pt-2 pb-4 short:pb-2 xl:-mt-11 xl:col-start-2 xl:row-start-1"
+              />
 
-              <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-                {/* Blue side */}
-                <section className="flex w-full flex-col gap-3">
-                  <div className="flex flex-col gap-3">
-                    {squadsPageState.blueSquads.length === 0 && (
-                      <NoSquadsInformer type={SideType.BLUE} name={blueSideName} />
-                    )}
-                    {squadsPageState.blueSquads.map(squad => (
-                      <SquadListingCard
-                        key={squad.id}
-                        squad={squad.data}
-                        pendingJoinRequest={getPendingRequestForSquad(squad.data)}
-                        onJoinRequestCreated={handleJoinRequestCreated}
-                      />
-                    ))}
-                  </div>
-                </section>
+              {/* На телефоні, поверненому боком, панель не липне до низу: вона закрила б пів екрана */}
+              <div
+                ref={pickerRef}
+                className="sticky bottom-0 z-10 [@media(max-height:30rem)]:relative -mx-4 bg-neutral-950/95 px-4 pt-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:px-18 xl:contents">
+                <div className="mx-auto max-w-190 xl:contents">
+                  <SideTabs tabs={sideTabs} value={activeSideTab} onChange={setSideTab} />
 
-                {/* Red side */}
-                <section className="flex w-full flex-col gap-3">
-                  <div className="flex flex-col gap-3">
-                    {squadsPageState.redSquads.length === 0 && (
-                      <NoSquadsInformer type={SideType.RED} name={redSideName} />
-                    )}
-                    {squadsPageState.redSquads.map(squad => (
-                      <SquadListingCard
-                        key={squad.id}
-                        squad={squad.data}
-                        align="left"
-                        pendingJoinRequest={getPendingRequestForSquad(squad.data)}
-                        onJoinRequestCreated={handleJoinRequestCreated}
+                  <div className="mt-1.5 grid xl:contents">
+                    <SquadGroup
+                      {...groupProps}
+                      sideType={SideType.BLUE}
+                      title={blueSide?.name}
+                      squads={squadsPageState.blueSquads}
+                      stats={blueStats}
+                      className={cn('xl:col-start-1 xl:row-start-1', getTabClassName(SideType.BLUE))}
+                    />
+                    <SquadGroup
+                      {...groupProps}
+                      sideType={SideType.RED}
+                      title={redSide?.name}
+                      squads={squadsPageState.redSquads}
+                      stats={redStats}
+                      className={cn('xl:col-start-3 xl:row-start-1', getTabClassName(SideType.RED))}
+                    />
+                    {unassignedSquads.length > 0 && (
+                      <SquadGroup
+                        {...groupProps}
+                        sideType={SideType.UNASSIGNED}
+                        title="Незалежні загони"
+                        squads={unassignedSquads}
+                        className={cn(
+                          'xl:col-span-3 xl:row-start-2 xl:max-w-[calc(100%-7rem)]',
+                          getTabClassName(SideType.UNASSIGNED),
+                        )}
                       />
-                    ))}
+                    )}
                   </div>
-                </section>
+                </div>
               </div>
             </div>
           )}
         </div>
-
-        {/* Independent squads */}
-        {!isInitialLoading && squadsPageState.unassignedSquads.length > 0 && (
-          <section className="mb-4 mt-1 flex flex-col gap-3">
-            <div className="flex items-center gap-3">
-              <span className="h-px flex-1 bg-linear-to-r from-transparent via-zinc-500/60 to-transparent" />
-              <div className="rounded-full border border-amber-400/35 bg-amber-500/10 px-4 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.55)]">
-                Незалежні загони
-              </div>
-              <span className="h-px flex-1 bg-linear-to-r from-transparent via-zinc-500/60 to-transparent" />
-            </div>
-            <div className="paper flex flex-wrap gap-3 rounded-xl border p-4 shadow-lg">
-              {squadsPageState.unassignedSquads.map(squad => (
-                <SquadListingCard
-                  key={squad.id}
-                  className="w-1/2 mx-auto"
-                  squad={squad.data}
-                  align="left"
-                  pendingJoinRequest={getPendingRequestForSquad(squad.data)}
-                  onJoinRequestCreated={handleJoinRequestCreated}
-                />
-              ))}
-            </div>
-          </section>
-        )}
       </div>
-    </Layout>
+    </>
   );
 });
 
-export default SquadsPage;
+export default function SquadsPage() {
+  return (
+    // Сцена займає рівно екран під шапкою, футер іде нижче.
+    <Layout className="relative isolate flex min-h-[calc(100svh-4rem)] flex-1 flex-col xl:min-h-[calc(100svh-6.0625rem)]">
+      <Suspense fallback={<SquadsLoader />}>
+        <SquadsContent />
+      </Suspense>
+    </Layout>
+  );
+}

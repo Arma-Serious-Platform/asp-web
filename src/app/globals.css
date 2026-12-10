@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 @import 'react-advanced-cropper/dist/style.css';
+
+/* Низькі екрани: невеликі ноутбуки й телефони */
+@custom-variant short (@media (max-height: 45rem));
+
 @theme {
   --color-card: #1f1f1f;
   --color-primary: var(--color-lime-700);
@@ -7,6 +11,24 @@
   --color-foreground: #ffffff;
   --color-muted: #eee;
   --color-destructive: #ff0000;
+
+  --animate-squad-emblem: squad-emblem 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-squad-text: squad-text 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes squad-emblem {
+    from {
+      opacity: 0;
+      filter: blur(8px);
+      transform: scale(0.82);
+    }
+  }
+
+  @keyframes squad-text {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
 }
 
 @utility paper {
