@@ -1,11 +1,12 @@
 'use client';
 import { InstallationGuide, InstallationGuideLinks, TeamSpeakGuide } from '@/app/ui/installation-guide';
+import { env } from '@/shared/config/env';
 import { ROUTES } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/atoms/button';
 import { Hero } from '@/widgets/hero';
 import { Layout } from '@/widgets/layout';
 import { Section } from '@/shared/ui/organisms/section';
-import { AlertTriangleIcon } from 'lucide-react';
+import { AlertTriangleIcon, CalendarDaysIcon } from 'lucide-react';
 import Link from 'next/link';
 import { View } from '@/features/view';
 import { session } from '@/entities/session/session.state';
@@ -48,6 +49,14 @@ export default function Home() {
                     Початок гри: <span className="text-primary font-semibold">20:00</span> (Київський час).
                   </li>
                 </ul>
+                <View.Condition if={!env.isLanding}>
+                  <Button asChild size="md" className="mt-4 max-lg:w-full">
+                    <Link href={ROUTES.weekends}>
+                      <CalendarDaysIcon aria-hidden />
+                      Переглянути анонси
+                    </Link>
+                  </Button>
+                </View.Condition>
               </div>
             </div>
           </section>
