@@ -1,31 +1,62 @@
 'use client';
 
-import { Layout } from '@/widgets/layout';
-import { MissionCard } from '@/app/missions/ui/mission-card';
+import { LoaderIcon } from 'lucide-react';
+import { observer } from 'mobx-react-lite';
+import { useRouter } from 'next/navigation';
+import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
+import { FC, Suspense, useEffect, useMemo, useRef } from 'react';
+
+import { session } from '@/entities/session/session.state';
+import { ROUTES } from '@/shared/config/routes';
+import {
+  MissionObjective,
+  MissionOrderBySchema,
+  MissionOrderTypeSchema,
+  MissionStatus,
+  MissionType,
+  State,
+} from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
-import { MissionStatus, MissionType, MissionObjective, State } from '@/shared/sdk/types';
 import { cn } from '@/shared/utils/cn';
 
-import { observer } from 'mobx-react-lite';
-import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
-import { LoaderIcon, PlusIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { MISSIONS_PAGE_SIZE, missionsState } from './state/missions-page.state';
-
 import { CreateMissionModal } from './ui/create-mission';
+import { MissionCard } from './ui/mission-card';
 import { MissionFilters, type MissionFiltersState } from './ui/mission-filters';
-import { MissionSortControls } from './ui/mission-sort-controls';
-import { useRouter } from 'next/navigation';
-import { ROUTES } from '@/shared/config/routes';
-import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
-import { View } from '@/features/view';
-import { session } from '@/entities/session/session.state';
-import { MissionOrderBySchema, MissionOrderTypeSchema } from '@/shared/sdk/types';
+import { MissionsLayout } from './ui/missions-layout';
+import { BUTTON_CLASS_NAME, SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
+
+const GRID_CLASS_NAME =
+  'mt-3 grid gap-3 sm:mt-5 sm:gap-4 min-[35rem]:grid-cols-2 min-[53.75rem]:grid-cols-3 lg:gap-5 min-[72rem]:grid-cols-4 2xl:grid-cols-5';
+
+const EMPTY_FILTERS = {
+  search: null,
+  status: null,
+  state: null,
+  islandId: null,
+  authorId: null,
+  reviewerId: null,
+  minSlots: null,
+  maxSlots: null,
+  minSlotsToPlay: null,
+  missionType: null,
+  missionObjective: null,
+} satisfies Partial<MissionFiltersState>;
+
+const FILTER_KEYS = Object.keys(EMPTY_FILTERS) as (keyof typeof EMPTY_FILTERS)[];
+
+const MissionsSkeleton: FC = () => (
+  <div role="status" aria-label="Завантаження місій" className={GRID_CLASS_NAME}>
+    {Array.from({ length: 10 }, (_, index) => (
+      <div key={index} className="h-107 animate-pulse rounded-2xl bg-white/8" />
+    ))}
+  </div>
+);
 
 const MissionsPageContent = observer(() => {
   const router = useRouter();
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const hasLoadedPageExtras = useRef(false);
-  const [filters, setFiltersState] = useQueryStates({
+  const [filters, setFilters] = useQueryStates({
     search: parseAsString,
     status: parseAsStringEnum(Object.values(MissionStatus)),
     state: parseAsStringEnum(Object.values(State)),
@@ -41,119 +72,10 @@ const MissionsPageContent = observer(() => {
     orderType: parseAsStringEnum(MissionOrderTypeSchema.options).withDefault(MissionOrderTypeSchema.enum.desc),
   });
 
-  /** Draft edits in the sidebar; URL `filters` stay as the last applied / navigated state. */
-  const [draftFilters, setDraftFilters] = useState<MissionFiltersState>(filters);
+  const isFilterApplied = FILTER_KEYS.some(key => filters[key] !== null);
 
-  const hasFilterValues = (value: MissionFiltersState) => {
-    const { orderType: _orderType, orderBy: _orderBy, ...filterValues } = value;
-    return Object.values(filterValues).some(entry =>
-      entry !== undefined && typeof entry === 'number' ? true : Boolean(entry),
-    );
-  };
-
-  const isFilterApplied = useMemo(() => hasFilterValues(filters), [filters]);
-  const canResetFilters = useMemo(
-    () => hasFilterValues(filters) || hasFilterValues(draftFilters),
-    [filters, draftFilters],
-  );
-
-  /** Applied URL query — changes from Apply/Reset, sort, or external links like header "Мої місії". */
-  const appliedFiltersKey = useMemo(
-    () =>
-      JSON.stringify({
-        search: filters.search,
-        authorId: filters.authorId,
-        reviewerId: filters.reviewerId,
-        status: filters.status,
-        state: filters.state,
-        islandId: filters.islandId,
-        minSlots: filters.minSlots,
-        maxSlots: filters.maxSlots,
-        minSlotsToPlay: filters.minSlotsToPlay,
-        missionType: filters.missionType,
-        missionObjective: filters.missionObjective,
-        orderBy: filters.orderBy,
-        orderType: filters.orderType,
-      }),
-    [filters],
-  );
-
-  const setDraftFilterPatch = (patch: Partial<MissionFiltersState>) => {
-    setDraftFilters(current => ({ ...current, ...patch }));
-  };
-
-  const getMissionParams = (source: MissionFiltersState = filters) => ({
-    authorId: source.authorId || undefined,
-    reviewerId: source.reviewerId || undefined,
-    status: source.status || undefined,
-    state: source.state || undefined,
-    islandId: source.islandId || undefined,
-    search: source.search || undefined,
-    minSlots: source.minSlots ?? undefined,
-    maxSlots: source.maxSlots ?? undefined,
-    minSlotsToPlay: source.minSlotsToPlay ?? undefined,
-    missionType: source.missionType || undefined,
-    missionObjective: source.missionObjective || undefined,
-    orderBy: source.orderBy,
-    orderType: source.orderType,
-    take: MISSIONS_PAGE_SIZE,
-  });
-
-  const handleSortChange = (value: {
-    orderBy: MissionFiltersState['orderBy'];
-    orderType: MissionFiltersState['orderType'];
-  }) => {
-    if (value.orderBy === filters.orderBy && value.orderType === filters.orderType) return;
-    void setFiltersState({ orderBy: value.orderBy, orderType: value.orderType });
-  };
-
-  const applyFilters = () => {
-    void setFiltersState({
-      search: draftFilters.search,
-      status: draftFilters.status,
-      state: draftFilters.state,
-      islandId: draftFilters.islandId,
-      authorId: draftFilters.authorId,
-      reviewerId: draftFilters.reviewerId,
-      minSlots: draftFilters.minSlots,
-      maxSlots: draftFilters.maxSlots,
-      minSlotsToPlay: draftFilters.minSlotsToPlay,
-      missionType: draftFilters.missionType,
-      missionObjective: draftFilters.missionObjective,
-    });
-    setMobileFiltersOpen(false);
-  };
-
-  const resetFilters = () => {
-    void setFiltersState({
-      search: null,
-      status: null,
-      state: null,
-      islandId: null,
-      authorId: null,
-      reviewerId: null,
-      minSlots: null,
-      maxSlots: null,
-      minSlotsToPlay: null,
-      missionType: null,
-      missionObjective: null,
-    });
-    setDraftFilters(current => ({
-      ...current,
-      search: null,
-      status: null,
-      state: null,
-      islandId: null,
-      authorId: null,
-      reviewerId: null,
-      minSlots: null,
-      maxSlots: null,
-      minSlotsToPlay: null,
-      missionType: null,
-      missionObjective: null,
-    }));
-    setMobileFiltersOpen(false);
-  };
+  /** Фільтри живуть в адресі: їх змінюють і ця сторінка, і посилання на кшталт «Мої місії» в шапці. */
+  const filtersKey = useMemo(() => JSON.stringify(filters), [filters]);
 
   useEffect(() => {
     if (!session.isSessionReady) return;
@@ -167,10 +89,21 @@ const MissionsPageContent = observer(() => {
   useEffect(() => {
     if (!session.isSessionReady || !session.isAuthorized) return;
 
-    setDraftFilters(filters);
-
     const params = {
-      ...getMissionParams(filters),
+      authorId: filters.authorId || undefined,
+      reviewerId: filters.reviewerId || undefined,
+      status: filters.status || undefined,
+      state: filters.state || undefined,
+      islandId: filters.islandId || undefined,
+      search: filters.search || undefined,
+      minSlots: filters.minSlots ?? undefined,
+      maxSlots: filters.maxSlots ?? undefined,
+      minSlotsToPlay: filters.minSlotsToPlay ?? undefined,
+      missionType: filters.missionType || undefined,
+      missionObjective: filters.missionObjective || undefined,
+      orderBy: filters.orderBy,
+      orderType: filters.orderType,
+      take: MISSIONS_PAGE_SIZE,
       skip: 0,
     };
 
@@ -181,21 +114,7 @@ const MissionsPageContent = observer(() => {
     }
 
     void missionsState.missionsPagination.init(params);
-  }, [session.isAuthorized, session.isSessionReady, appliedFiltersKey]);
-
-  const handleCreateMission = () => {
-    missionsState.createMissionState.visibility.open();
-  };
-
-  const handleMissionCreated = (missionId: string) => {
-    router.push(ROUTES.missions.id(missionId));
-  };
-
-  const isLoading = missionsState.missionsPagination.loader.isLoading;
-  const missions = missionsState.missionsPagination.data;
-  const totalMissions = missionsState.missionsPagination.total;
-  const isInitialLoading = isLoading && missions.length === 0;
-  const hasNoMissions = !isLoading && missions.length === 0;
+  }, [session.isAuthorized, session.isSessionReady, filtersKey]);
 
   useEffect(() => {
     return () => {
@@ -207,179 +126,92 @@ const MissionsPageContent = observer(() => {
     return null;
   }
 
+  const openCreateMission = () => missionsState.createMissionState.visibility.open();
+  const resetFilters = () => void setFilters(EMPTY_FILTERS);
+
+  const { data: missions, total, loader, canLoadMore } = missionsState.missionsPagination;
+  const isLoading = loader.isLoading;
+  const isInitialLoading = missions.length === 0 && (isLoading || missionsState.pageLoader.isLoading);
+
   return (
-    <Layout className="container paper mx-auto my-2 sm:my-4">
-      <CreateMissionModal state={missionsState.createMissionState} onSuccess={handleMissionCreated} />
-      <div className="container mx-auto px-3 py-4 sm:px-4 sm:py-6 lg:py-8">
-        {/* Mobile header */}
-        <div className="mb-3 flex flex-col gap-3 lg:hidden">
-          <div>
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="flex items-baseline gap-2 text-2xl font-bold leading-tight tracking-tight text-white">
-                  Місії
-                  <span className="text-base font-medium tabular-nums text-zinc-400">({totalMissions})</span>
-                </h1>
-              </div>
-              <MissionSortControls
-                value={{ orderBy: filters.orderBy, orderType: filters.orderType }}
-                onChange={handleSortChange}
-              />
-            </div>
-            <p className="mt-1 text-sm text-zinc-400">Перегляньте доступні місії або створіть нову</p>
-          </div>
-        </div>
+    <MissionsLayout>
+      <CreateMissionModal
+        state={missionsState.createMissionState}
+        onSuccess={missionId => router.push(ROUTES.missions.id(missionId))}
+      />
 
-        {/* Sticky under layout header (h-16). Must stay a sibling of the list, not inside a short wrapper. */}
-        <div
-          className={cn(
-            'sticky top-16 z-20 -mx-3 mb-4 flex flex-col gap-3 border-b border-white/10 bg-card/95 px-3 py-3 backdrop-blur-md sm:-mx-4 sm:px-4 lg:hidden',
-            mobileFiltersOpen && 'h-[calc(100dvh-4rem)]',
-          )}>
-          <div className="flex shrink-0 gap-2">
-            <View.Condition if={session.isAuthorized}>
-              <Button variant="default" onClick={handleCreateMission} className="min-w-0 flex-1">
-                <PlusIcon className="size-4 shrink-0" />
-                <span className="truncate">Створити місію</span>
-              </Button>
-            </View.Condition>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-[2.125rem] leading-tight font-extrabold tracking-tight sm:text-[2.75rem]">
+          Місії
+          {!isInitialLoading && (
+            <span className="ml-2.5 text-xl font-medium tracking-normal text-zinc-400 tabular-nums sm:text-2xl">
+              {total}
+            </span>
+          )}
+        </h1>
+        <Button type="button" onClick={openCreateMission} className={cn(BUTTON_CLASS_NAME, 'sm:px-5.5')}>
+          Створити місію
+        </Button>
+      </div>
 
-            <Button
-              type="button"
-              variant={mobileFiltersOpen ? 'default' : 'outline'}
-              className={cn('shrink-0', !session.isAuthorized && 'flex-1')}
-              onClick={() => setMobileFiltersOpen(open => !open)}
-              aria-expanded={mobileFiltersOpen}>
-              <SlidersHorizontalIcon className="size-4" />
-              <span>Фільтри</span>
-              {isFilterApplied && <span className="ml-0.5 flex size-2 rounded-full bg-lime-400" aria-hidden />}
+      <MissionFilters filters={filters} setFilters={patch => void setFilters(patch)} onReset={resetFilters} />
+
+      {isInitialLoading ? (
+        <MissionsSkeleton />
+      ) : missions.length === 0 ? (
+        <div className="mt-5.5 rounded-2xl bg-neutral-900/94 px-5 py-14 text-center">
+          <h2 className="text-[1.625rem] leading-tight font-bold">
+            {isFilterApplied ? 'Нічого не знайдено' : 'Місій поки немає'}
+          </h2>
+          <p className="mt-1.5 mb-5 text-lg text-zinc-300">
+            {isFilterApplied ? 'Змініть назву або фільтри.' : 'Створіть першу.'}
+          </p>
+          {isFilterApplied ? (
+            <Button type="button" variant="secondary" onClick={resetFilters} className={SOFT_BUTTON_CLASS_NAME}>
+              Скинути все
             </Button>
-          </div>
-
-          {mobileFiltersOpen && (
-            <aside className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl border border-white/10 bg-black/40 p-4 shadow-md">
-              <h2 className="mb-3 shrink-0 text-sm font-semibold uppercase tracking-[0.16em] text-zinc-400">Фільтри</h2>
-              <div className="min-h-0 flex-1">
-                <MissionFilters
-                  filters={draftFilters}
-                  setFilters={setDraftFilterPatch}
-                  isFilterApplied={canResetFilters}
-                  onApply={applyFilters}
-                  onReset={resetFilters}
-                />
-              </div>
-            </aside>
+          ) : (
+            <Button type="button" onClick={openCreateMission} className={BUTTON_CLASS_NAME}>
+              Створити місію
+            </Button>
           )}
         </div>
+      ) : (
+        <>
+          <ul aria-busy={isLoading} className={GRID_CLASS_NAME}>
+            {missions.map(mission => (
+              <li key={mission.id} className="min-w-0">
+                <MissionCard mission={mission.data} />
+              </li>
+            ))}
+          </ul>
 
-        <div className="flex flex-col gap-6 lg:flex-row lg:gap-6">
-          {/* Desktop filters sidebar */}
-          <aside className="hidden w-64 shrink-0 lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto">
-              <h2 className="mb-4 text-xl font-semibold text-white">Фільтри</h2>
-              <MissionFilters
-                filters={draftFilters}
-                setFilters={setDraftFilterPatch}
-                isFilterApplied={canResetFilters}
-                onApply={applyFilters}
-                onReset={resetFilters}
-              />
-            </div>
-          </aside>
-
-          {/* Main content */}
-          <main className="min-w-0 flex-1">
-            <div className="mb-6 hidden lg:block lg:mb-8">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                <h1 className="flex items-baseline gap-2 text-3xl font-bold leading-tight tracking-tight text-white">
-                  Місії
-                  <span className="text-xl font-medium tabular-nums text-zinc-400">({totalMissions})</span>
-                </h1>
-                <MissionSortControls
-                  value={{ orderBy: filters.orderBy, orderType: filters.orderType }}
-                  onChange={handleSortChange}
-                />
-              </div>
-              <p className="text-zinc-400">Перегляньте доступні місії або створіть нову</p>
-            </div>
-
-            {isInitialLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="text-zinc-400">Завантаження...</div>
-              </div>
-            ) : hasNoMissions ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/30 px-4 py-12 text-center sm:py-16">
-                <p className="text-base font-medium text-zinc-200">
-                  {isFilterApplied ? 'За обраними фільтрами місій не знайдено' : 'Місій поки немає'}
-                </p>
-                <p className="mt-2 max-w-sm text-sm text-zinc-500">
-                  {isFilterApplied
-                    ? 'Спробуйте змінити або скинути фільтри.'
-                    : 'Поверніться пізніше або створіть нову місію.'}
-                </p>
-                {isFilterApplied && (
-                  <Button variant="outline" className="mt-4 w-full sm:w-auto" onClick={resetFilters}>
-                    Скинути фільтри
-                  </Button>
-                )}
-                <View.Condition if={session.isAuthorized && !isFilterApplied}>
-                  <Button variant="default" className="mt-4 w-full sm:w-auto" onClick={handleCreateMission}>
-                    <PlusIcon className="size-4" />
-                    Створити місію
-                  </Button>
-                </View.Condition>
-              </div>
-            ) : (
-              <>
-                <View.Condition if={session.isAuthorized}>
-                  <div className="mb-4 hidden lg:flex">
-                    <Button variant="default" onClick={handleCreateMission}>
-                      <PlusIcon className="size-4" />
-                      Створити місію
-                    </Button>
-                  </div>
-                </View.Condition>
-
-                <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                  {missions.map(mission => (
-                    <MissionCard key={mission.id} mission={mission.data} />
-                  ))}
-                </div>
-              </>
-            )}
-
-            {!hasNoMissions && missionsState.missionsPagination.canLoadMore && (
-              <Button
-                variant="outline"
-                className="mx-auto mt-2 w-full sm:mt-0 sm:w-fit flex"
-                disabled={isLoading}
-                onClick={() => missionsState.missionsPagination.loadMore()}>
-                {isLoading && <LoaderIcon className="size-4 animate-spin" />}
-                <span className="text-center text-sm sm:text-base">Показати більше</span>
-              </Button>
-            )}
-          </main>
-        </div>
-      </div>
-    </Layout>
+          {canLoadMore && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isLoading}
+              onClick={() => void missionsState.missionsPagination.loadMore()}
+              className={cn(SOFT_BUTTON_CLASS_NAME, 'mx-auto mt-7 flex max-sm:w-full')}>
+              {isLoading && <LoaderIcon className="size-4 animate-spin" />}
+              Показати більше
+            </Button>
+          )}
+        </>
+      )}
+    </MissionsLayout>
   );
 });
 
-const MissionsPage = () => {
-  return (
-    <Suspense
-      fallback={
-        <Layout className="container paper mx-auto my-2 sm:my-4">
-          <div className="container mx-auto px-3 py-4 sm:px-4 sm:py-6">
-            <div className="flex items-center justify-center py-12">
-              <div className="text-zinc-400">Завантаження...</div>
-            </div>
-          </div>
-        </Layout>
-      }>
-      <MissionsPageContent />
-    </Suspense>
-  );
-};
+const MissionsPage = () => (
+  <Suspense
+    fallback={
+      <MissionsLayout>
+        <MissionsSkeleton />
+      </MissionsLayout>
+    }>
+    <MissionsPageContent />
+  </Suspense>
+);
 
 export default MissionsPage;

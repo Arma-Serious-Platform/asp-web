@@ -1,47 +1,48 @@
 'use client';
 
-import { Layout } from '@/widgets/layout';
-import { Button } from '@/shared/ui/atoms/button';
-import { missionsApi } from '@/shared/sdk';
-import { Mission, MissionVersion, State, UserRole } from '@/shared/sdk/types';
-import { useEffect, useState, useMemo } from 'react';
+import { observer } from 'mobx-react-lite';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  EllipsisIcon,
-  LoaderIcon,
-  EditIcon,
-  Trash2Icon,
-  UserIcon,
-  SwordsIcon,
-  MapIcon,
-} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ROUTES } from '@/shared/config/routes';
-import { ChangeMissionVersionStatusModal } from './ui/change-mission-status';
-import { CreateUpdateMissionVersionModal } from './ui/create-update-version';
-import { UpdateMissionModal } from './ui/update-mission';
-import { MissionDetailsState } from './state/mission-details.state';
-import { DeleteMissionState } from './state/delete-mission.state';
-import { VersionsSection } from './ui/versions-section';
-import { CommentsSection } from './ui/comments-section';
-import { View } from '@/features/view';
+
+import type { CommentViewModel } from '@/entities/comment/types';
 import { session } from '@/entities/session/session.state';
 import { UserModel } from '@/entities/user/user.model';
-import { observer } from 'mobx-react-lite';
 import { MessageComposerSubmitPayload } from '@/features/chat/message-composer/message-composer';
-import type { CommentViewModel } from '@/entities/comment/types';
-import { DeleteMissionCommentModal } from '@/app/missions/[id]/ui/delete-comment';
-import { DeleteMissionCommentState } from '@/app/missions/[id]/state/delete-comment.state';
-import { DeleteMissionModal } from './ui/delete-mission';
+import { ROUTES } from '@/shared/config/routes';
+import { missionsApi } from '@/shared/sdk';
+import { Mission, MissionVersion, State, UserRole } from '@/shared/sdk/types';
+import { Button } from '@/shared/ui/atoms/button';
+import { cn } from '@/shared/utils/cn';
+
+import {
+  BUTTON_CLASS_NAME,
+  EMPTY_BLOCK_CLASS_NAME,
+  HEADING_CLASS_NAME,
+  SOFT_BUTTON_CLASS_NAME,
+} from '@/shared/ui/design-system';
+import { MissionsLayout } from '../ui/missions-layout';
+import { DeleteMissionCommentState } from './state/delete-comment.state';
+import { DeleteMissionState } from './state/delete-mission.state';
+import { MissionDetailsState } from './state/mission-details.state';
 import { ChangeMissionStateModal } from './ui/change-mission-state';
-import { MissionAuthorsText } from '@/entities/mission/mission-authors-text';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
-import { MessageContent } from '@/entities/comment/lexical-message';
-import { Popover } from '@/shared/ui/moleculas/popover';
-import { MissionModel } from '@/entities/mission/mission.model';
+import { ChangeMissionVersionStatusModal } from './ui/change-mission-status';
+import { CommentsSection } from './ui/comments-section';
+import { CreateUpdateMissionVersionModal } from './ui/create-update-version';
+import { DeleteMissionCommentModal } from './ui/delete-comment';
+import { DeleteMissionModal } from './ui/delete-mission';
+import { MissionActions } from './ui/mission-actions';
+import { MissionAbout, MissionHeader } from './ui/mission-header';
+import { MissionSides } from './ui/mission-sides';
+import { MissionSkeleton } from './ui/mission-skeleton';
+import { UpdateMissionModal } from './ui/update-mission';
+
+const BackLink = () => (
+  <Button asChild variant="secondary" className={cn(SOFT_BUTTON_CLASS_NAME, 'px-3.5')}>
+    <Link href={ROUTES.missions.root}>← Усі місії</Link>
+  </Button>
+);
 
 const MissionDetailsPage = observer(() => {
   const params = useParams();
@@ -49,9 +50,9 @@ const MissionDetailsPage = observer(() => {
   const missionId = params.id as string;
   const [mission, setMission] = useState<Mission | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [versionToDelete, setVersionToDelete] = useState<MissionVersion | null>(null);
-  const [isDeletingVersion, setIsDeletingVersion] = useState(false);
-  const [missionActionsOpen, setMissionActionsOpen] = useState(false);
+  /** `null` означає останню версію. */
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+  const commentsRef = useRef<HTMLElement>(null);
   const missionDetailsState = useMemo(() => new MissionDetailsState(), []);
   const deleteCommentModel = useMemo(() => new DeleteMissionCommentState(), []);
   const deleteMissionState = useMemo(() => new DeleteMissionState(), []);
@@ -75,13 +76,11 @@ const MissionDetailsPage = observer(() => {
   const canEditMission = isMissionAuthor || isMissionCoauthor || session.canManageMissions;
   const canEditMissionVersion = canEditMission && !isMissionArchived;
   const canChangeMissionVersionStatus = session.canReviewMissions && !isMissionArchived;
-  const canDeleteMissionVersion = session.canManageMissions;
   const canDeleteMission = session.canManageMissions;
   const canChangeMissionState =
     isMissionAuthor ||
     isMissionCoauthor ||
     UserModel.hasAnyRole(session.user?.data?.roles, [UserRole.OWNER, UserRole.UVK]);
-  const hasMissionActions = canEditMission || canChangeMissionState || canDeleteMission;
 
   useEffect(() => {
     if (!session.isSessionReady || !session.isAuthorized) return;
@@ -140,9 +139,18 @@ const MissionDetailsPage = observer(() => {
     });
   };
 
-  const handleVersionSaved = async () => {
+  const reloadMission = async () => {
     const response = await missionsApi.findMissionById(missionId);
     setMission(response.data);
+    return response.data;
+  };
+
+  const handleVersionSaved = async () => {
+    const versionsCount = mission?.missionVersions.length ?? 0;
+    const nextMission = await reloadMission();
+
+    // Щойно створену версію показуємо одразу, а після редагування лишаємо обрану.
+    if (nextMission.missionVersions.length > versionsCount) setSelectedVersionId(null);
   };
 
   const handleMissionUpdate = () => {
@@ -150,11 +158,6 @@ const MissionDetailsPage = observer(() => {
     missionDetailsState.updateMissionState.visibility.open({
       mission,
     });
-  };
-
-  const handleMissionSaved = async () => {
-    const response = await missionsApi.findMissionById(missionId);
-    setMission(response.data);
   };
 
   const handleDeleteMission = async (id: string) => {
@@ -176,22 +179,6 @@ const MissionDetailsPage = observer(() => {
       mission,
       state: nextState,
     });
-  };
-
-  const handleDeleteVersion = async () => {
-    if (!versionToDelete) return;
-
-    try {
-      setIsDeletingVersion(true);
-      await missionsApi.deleteMissionVersion(missionId, versionToDelete.id);
-      toast.success('Версію місії видалено');
-      setVersionToDelete(null);
-      await handleVersionSaved();
-    } catch {
-      toast.error('Не вдалося видалити версію місії');
-    } finally {
-      setIsDeletingVersion(false);
-    }
   };
 
   const canDeleteComment = (comment: CommentViewModel) => {
@@ -224,45 +211,53 @@ const MissionDetailsPage = observer(() => {
 
   if (isLoading) {
     return (
-      <Layout>
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex items-center justify-center py-12">
-            <LoaderIcon className="size-6 animate-spin text-zinc-400" />
-          </div>
-        </div>
-      </Layout>
+      <MissionsLayout>
+        <BackLink />
+        <MissionSkeleton />
+      </MissionsLayout>
     );
   }
 
   if (!mission) {
     return (
-      <Layout>
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex flex-col items-center justify-center py-12">
-            <p className="mb-4 text-zinc-400">Місію не знайдено</p>
-            <Button variant="outline" onClick={() => router.push(ROUTES.missions.root)}>
-              Повернутися до списку
-            </Button>
-          </div>
+      <MissionsLayout>
+        <div className={EMPTY_BLOCK_CLASS_NAME}>
+          <h1 className={HEADING_CLASS_NAME}>Місію не знайдено</h1>
+          <p className="mt-1.5 mb-4 text-[17px] text-zinc-300">Можливо, її видалили.</p>
+          <Button asChild className={BUTTON_CLASS_NAME}>
+            <Link href={ROUTES.missions.root}>До списку місій</Link>
+          </Button>
         </div>
-      </Layout>
+      </MissionsLayout>
     );
   }
 
+  const versions = mission.missionVersions ?? [];
+  const version = versions.find(item => item.id === selectedVersionId) ?? versions[0];
+  const comments = missionDetailsState.commentModel.pagination;
+  const commentsCount = comments.loader.isLoading && comments.data.length === 0 ? null : comments.total;
+
+  const openComments = () => {
+    const section = commentsRef.current;
+    if (!section) return;
+
+    const editor = section.querySelector<HTMLElement>('[contenteditable="true"]');
+
+    section.scrollIntoView({ block: 'start' });
+    (commentsCount ? section : (editor ?? section)).focus({ preventScroll: true });
+  };
+
   return (
-    <Layout>
+    <MissionsLayout>
       <ChangeMissionVersionStatusModal
         state={missionDetailsState.changeMissionVersionStatusState}
-        onSuccess={async () => {
-          const response = await missionsApi.findMissionById(missionId);
-          setMission(response.data);
-        }}
+        onSuccess={reloadMission}
       />
       <CreateUpdateMissionVersionModal
         state={missionDetailsState.createUpdateMissionVersionState}
         onSuccess={handleVersionSaved}
       />
-      <UpdateMissionModal state={missionDetailsState.updateMissionState} onSuccess={handleMissionSaved} />
+      <UpdateMissionModal state={missionDetailsState.updateMissionState} onSuccess={reloadMission} />
       <ChangeMissionStateModal
         state={missionDetailsState.changeMissionStateState}
         onSuccess={state =>
@@ -274,203 +269,75 @@ const MissionDetailsPage = observer(() => {
         onConfirm={commentId => missionDetailsState.commentModel.remove(missionId, commentId)}
       />
       <DeleteMissionModal state={deleteMissionState} onConfirm={handleDeleteMission} />
-      <Dialog open={Boolean(versionToDelete)} onOpenChange={open => !open && setVersionToDelete(null)}>
-        <DialogOverlay />
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Видалити версію місії?</DialogTitle>
-          </DialogHeader>
 
-          <p className="text-sm text-zinc-400">
-            Версія «<span className="font-medium text-zinc-200">{versionToDelete?.version}</span>» буде видалена
-            назавжди. Цю дію неможливо скасувати.
-          </p>
+      <BackLink />
 
-          <div className="mt-4 flex justify-between gap-2">
-            <Button variant="outline" disabled={isDeletingVersion} onClick={() => setVersionToDelete(null)}>
-              Скасувати
-            </Button>
-            <Button variant="destructive" disabled={isDeletingVersion} onClick={handleDeleteVersion}>
-              {isDeletingVersion ? 'Видалення...' : 'Видалити версію'}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <MissionHeader
+        mission={mission}
+        version={version}
+        onSelectVersion={setSelectedVersionId}
+        commentsCount={commentsCount}
+        onOpenComments={openComments}
+      />
+      <MissionAbout mission={mission} version={version} />
 
-      <div className="container mx-auto my-6 w-full px-4">
-        <Button variant="ghost" onClick={() => router.push(ROUTES.missions.root)} className="mb-4">
-          ← Повернутися до списку
-        </Button>
-
-        <div className="paper mx-auto flex w-full max-w-7xl flex-col gap-6 rounded-xl border px-5 py-5 shadow-xl lg:px-7 lg:py-6">
-          <div className="flex flex-col gap-6 md:flex-row md:items-start">
-            <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-white/10 md:w-80">
-              {mission.image?.url ? (
-                <Image
-                  src={mission.image.url}
-                  alt={mission?.name}
-                  fill
-                  className="object-cover"
-                  unoptimized={!mission.image.url.startsWith('https')}
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-neutral-800 to-neutral-900">
-                  <span className="text-sm text-zinc-500">Немає зображення</span>
-                </div>
-              )}
-              <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent" />
-              <div className="absolute top-3 left-3 flex items-center gap-2">
-                <span className="rounded border border-white/20 bg-black/40 px-2 py-1 text-xs font-semibold text-white">
-                  {MissionModel.missionTypeLabels[mission.missionType]}
-                </span>
-                {mission.state === State.ARCHIVED && (
-                  <span className="rounded border border-zinc-500/50 bg-zinc-900/90 px-2 py-1 text-xs font-semibold text-zinc-300">
-                    Архів
-                  </span>
-                )}
-              </div>
-              {mission.missionObjective && (
-                <div className="absolute bottom-3 right-3">
-                  <span className="rounded border border-lime-500/40 bg-black/40 px-2 py-1 text-xs font-semibold text-lime-200">
-                    {MissionModel.missionObjectiveLabels[mission.missionObjective]}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-1 flex-col gap-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                <div className="min-w-0 flex-1">
-                  <h1 className="mb-3 text-3xl font-bold leading-tight tracking-tight text-white md:text-4xl">
-                    {mission?.name}
-                  </h1>
-                  {mission.state === State.ARCHIVED && (
-                    <span className="mb-3 inline-flex w-fit rounded border border-zinc-500/50 bg-zinc-900 px-2 py-1 text-xs font-semibold text-zinc-300">
-                      Архівовано
-                    </span>
-                  )}
-                  <div className="mb-3 flex flex-col gap-1">
-                    <div className="flex items-center gap-1.5 text-sm text-zinc-500">
-                      <UserIcon className="size-3.5 shrink-0" />
-                      <MissionAuthorsText mission={mission} className="min-w-0" userClassName="text-zinc-300" />
-                    </div>
-                    {mission.missionObjective && (
-                      <div className="flex items-center gap-1.5 text-sm text-zinc-500">
-                        <SwordsIcon className="size-3.5 shrink-0" />
-                        <span>
-                          <span className="text-zinc-500">Тип бою: </span>
-                          <span className="text-zinc-300">
-                            {MissionModel.missionObjectiveLabels[mission.missionObjective]}
-                          </span>
-                        </span>
-                      </div>
-                    )}
-                    {mission.island && (
-                      <div className="flex items-center gap-1.5 text-sm text-zinc-500">
-                        <MapIcon className="size-3.5 shrink-0" />
-                        <span>
-                          <span className="text-zinc-500">Карта: </span>
-                          <span className="text-zinc-300">{mission.island.name}</span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <MessageContent message={mission.description} textOnly />
-                </div>
-
-                <View.Condition if={hasMissionActions}>
-                  <Popover
-                    open={missionActionsOpen}
-                    onChange={setMissionActionsOpen}
-                    className="flex w-56 flex-col gap-2 p-2"
-                    trigger={
-                      <Button type="button" size="icon" variant="outline" aria-label="Дії з місією">
-                        <EllipsisIcon className="size-5" />
-                      </Button>
-                    }>
-                    <View.Condition if={canEditMission}>
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setMissionActionsOpen(false);
-                          handleMissionUpdate();
-                        }}
-                        variant="ghost"
-                        align="left"
-                        className="w-full justify-start gap-2">
-                        <EditIcon className="size-4" />
-                        Редагувати
-                      </Button>
-                    </View.Condition>
-
-                    <View.Condition if={canChangeMissionState}>
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setMissionActionsOpen(false);
-                          handleChangeMissionState();
-                        }}
-                        variant="ghost"
-                        align="left"
-                        className="w-full justify-start gap-2">
-                        {mission.state === State.ARCHIVED ? (
-                          <ArchiveRestoreIcon className="size-4" />
-                        ) : (
-                          <ArchiveIcon className="size-4" />
-                        )}
-                        {mission.state === State.ARCHIVED ? 'Розархівувати' : 'Архівувати'}
-                      </Button>
-                    </View.Condition>
-
-                    <View.Condition if={canDeleteMission}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        align="left"
-                        className="w-full justify-start gap-2 text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                        onClick={() => {
-                          setMissionActionsOpen(false);
-                          deleteMissionState.visibility.open({
-                            missionId: mission.id,
-                            missionName: mission.name,
-                          });
-                        }}>
-                        <Trash2Icon className="size-4" />
-                        Видалити
-                      </Button>
-                    </View.Condition>
-                  </Popover>
-                </View.Condition>
-              </div>
-            </div>
-          </div>
-
-          <VersionsSection
-            mission={mission}
-            missionId={missionId}
-            canEditMissionVersion={canEditMissionVersion}
-            canDeleteMissionVersion={canDeleteMissionVersion}
-            canChangeMissionVersionStatus={canChangeMissionVersionStatus}
-            isMissionArchived={isMissionArchived}
-            onCreateVersion={handleCreateVersion}
-            onEditVersion={handleEditVersion}
-            onDeleteVersion={setVersionToDelete}
-            onChangeStatus={params => {
-              missionDetailsState.changeMissionVersionStatusState.visibility.open(params);
-            }}
-          />
-
-          <CommentsSection
-            missionId={missionId}
-            commentModel={missionDetailsState.commentModel}
-            canDeleteComment={canDeleteComment}
-            canEditComment={canEditComment}
-            onDeleteComment={handleDeleteComment}
-            onEditComment={handleEditComment}
-          />
-        </div>
+      <div className="mt-3 grid gap-3 empty:hidden">
+        <MissionActions
+          version={version}
+          isArchived={isMissionArchived}
+          isAuthor={isMissionAuthor || isMissionCoauthor}
+          canEditMission={canEditMission}
+          canEditVersion={canEditMissionVersion}
+          canChangeStatus={canChangeMissionVersionStatus}
+          canChangeState={canChangeMissionState}
+          canDeleteMission={canDeleteMission}
+          onChangeStatus={(currentVersion, status) =>
+            missionDetailsState.changeMissionVersionStatusState.visibility.open({
+              missionId,
+              version: currentVersion,
+              status,
+            })
+          }
+          onCreateVersion={handleCreateVersion}
+          onEditVersion={handleEditVersion}
+          onEditMission={handleMissionUpdate}
+          onChangeState={handleChangeMissionState}
+          onDeleteMission={() =>
+            deleteMissionState.visibility.open({ missionId: mission.id, missionName: mission.name })
+          }
+        />
       </div>
-    </Layout>
+
+      {version ? (
+        <MissionSides version={version} objective={mission.missionObjective} />
+      ) : (
+        <div className={cn(EMPTY_BLOCK_CLASS_NAME, 'mt-7')}>
+          <h2 className={HEADING_CLASS_NAME}>Версій поки немає</h2>
+          <p className="mt-1.5 text-[17px] text-zinc-300">
+            {canEditMissionVersion
+              ? 'Додайте файл місії, щоб її могли перевірити й зіграти.'
+              : 'Автор ще не додав файл місії.'}
+          </p>
+          {canEditMissionVersion && (
+            <Button type="button" onClick={handleCreateVersion} className={cn(BUTTON_CLASS_NAME, 'mt-4')}>
+              Додати першу версію
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className="mt-7">
+        <CommentsSection
+          ref={commentsRef}
+          missionId={missionId}
+          commentModel={missionDetailsState.commentModel}
+          canDeleteComment={canDeleteComment}
+          canEditComment={canEditComment}
+          onDeleteComment={handleDeleteComment}
+          onEditComment={handleEditComment}
+        />
+      </div>
+    </MissionsLayout>
   );
 });
 

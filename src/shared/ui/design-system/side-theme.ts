@@ -13,6 +13,8 @@ export type SideTheme = {
   pressed: string;
   /** Тло заголовка сторони. */
   header: string;
+  /** Колір, що згасає донизу: шапка картки сторони. Разом з bg-linear-to-b. */
+  fade: string;
   /** Риска під відкритою вкладкою. */
   border: string;
   /** Стовпчики та смуги статистики. */
@@ -36,6 +38,7 @@ export const SIDE_THEME: Record<SideKey, SideTheme> = {
     active: 'bg-blue-500/30',
     pressed: 'aria-pressed:bg-blue-500/50 aria-pressed:text-white',
     header: 'bg-blue-500/24',
+    fade: 'from-blue-500/22',
     border: 'border-blue-500',
     bar: 'bg-blue-500',
     softBar: 'bg-blue-500/50',
@@ -50,6 +53,7 @@ export const SIDE_THEME: Record<SideKey, SideTheme> = {
     active: 'bg-red-500/30',
     pressed: 'aria-pressed:bg-red-500/50 aria-pressed:text-white',
     header: 'bg-red-500/24',
+    fade: 'from-red-500/22',
     border: 'border-red-500',
     bar: 'bg-red-500',
     softBar: 'bg-red-500/50',
@@ -64,6 +68,7 @@ export const SIDE_THEME: Record<SideKey, SideTheme> = {
     active: 'bg-green-500/30',
     pressed: 'aria-pressed:bg-green-500/50 aria-pressed:text-white',
     header: 'bg-green-500/24',
+    fade: 'from-green-500/22',
     border: 'border-green-500',
     bar: 'bg-green-500',
     softBar: 'bg-green-500/50',
@@ -78,6 +83,7 @@ export const SIDE_THEME: Record<SideKey, SideTheme> = {
     active: 'bg-white/15',
     pressed: 'aria-pressed:bg-white/16 aria-pressed:text-white',
     header: 'bg-white/10',
+    fade: 'from-white/10',
     border: 'border-zinc-400',
     bar: 'bg-zinc-300',
     softBar: 'bg-zinc-300/45',

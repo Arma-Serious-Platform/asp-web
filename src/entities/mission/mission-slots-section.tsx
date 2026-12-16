@@ -2,7 +2,7 @@
 
 import { UsersIcon } from 'lucide-react';
 import { FC } from 'react';
-import { MissionModel } from '@/entities/mission/mission.model';
+import { formatSlotName } from '@/entities/mission/mission-slots';
 import { MissionSlot } from '@/shared/sdk/types';
 import { AccordionToggle } from '@/shared/ui/moleculas/accordion-toggle';
 
@@ -11,10 +11,6 @@ type MissionSlotsSectionProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
 };
-
-/** Slot names from the mission file always start with `1.` — drop it on top of the role index prefix. */
-const formatSlotName = (name: string | null) =>
-  name ? MissionModel.stripRoleNamePrefix(name).replace(/^\d+\.\s*/, '') : '';
 
 const formatSlotCount = (count: number | null) => String(Math.min(99, Math.max(0, Number(count) || 0)));
 

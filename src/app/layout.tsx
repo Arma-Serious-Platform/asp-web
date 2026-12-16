@@ -66,7 +66,7 @@ export default async function RootLayout({
   const initialUser = await getSessionUser();
 
   return (
-    <html lang="uk" className={robotoCondensed.variable}>
+    <html lang="uk" data-scroll-behavior="smooth" className={robotoCondensed.variable}>
       <head>
         <link rel="icon" type="image/png" href="/images/favicon/favicon-96x96.png" sizes="96x96" />
         <link rel="icon" type="image/svg+xml" href="/images/favicon/favicon.svg" />
