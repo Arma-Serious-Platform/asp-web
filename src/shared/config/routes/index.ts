@@ -13,7 +13,7 @@ export const ROUTES = {
   weekends: '/weekends',
   weekendByAnchor: (weekendId: string, gameId?: string) =>
     gameId ? `/weekends?game=${encodeURIComponent(gameId)}#${weekendId}` : `/weekends#${weekendId}`,
-  news: '/news',
+  news: '/weekends#news',
   newsById: (id: string) => `/news/${id}`,
   squads: '/squads',
   squadById: (id: string) => `/squads/${id}`,
