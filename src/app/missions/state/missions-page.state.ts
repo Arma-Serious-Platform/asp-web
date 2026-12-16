@@ -9,7 +9,7 @@ import toast from 'react-hot-toast';
 import { CreateMissionState } from './create-mission.state';
 import { Loader } from '@/shared/state/loader';
 
-export const MISSIONS_PAGE_SIZE = 10;
+export const MISSIONS_PAGE_SIZE = 20;
 
 class MissionsPageState {
   constructor() {
