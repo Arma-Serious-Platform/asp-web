@@ -5,7 +5,7 @@ import { NEWS_TYPE_LABELS } from '@/entities/news/news.model';
 import { NewsType } from '@/shared/sdk/news/news.schemas';
 import { cn } from '@/shared/utils/cn';
 
-const NEWS_TYPE_ICONS: Record<NewsType, LucideIcon> = {
+export const NEWS_TYPE_ICONS: Record<NewsType, LucideIcon> = {
   [NewsType.TECH_UPDATE]: WrenchIcon,
   [NewsType.INFO]: ScrollTextIcon,
   [NewsType.WEBSITE_UPDATE]: GlobeIcon,

@@ -17,6 +17,8 @@ const buttonVariants = cva(
         secondary: 'bg-neutral-800 border-neutral-600 text-zinc-100 hover:bg-neutral-700 hover:border-neutral-500',
         'secondary-gold':
           'bg-amber-950/40 border-amber-600 text-amber-300 hover:bg-amber-900/50 hover:border-amber-500 hover:text-amber-200',
+        /** Сіра кнопка нових сторінок. */
+        soft: 'border-transparent bg-white/10 text-white hover:border-transparent hover:bg-white/20',
         ghost: 'border-transparent bg-transparent text-zinc-200 hover:bg-white/5 hover:border-white/10',
         link: 'border-transparent bg-transparent text-lime-400 underline-offset-4 hover:underline',
       },
@@ -30,6 +32,8 @@ const buttonVariants = cva(
         sm: 'h-8 gap-1.5 px-3 has-[>svg]:px-2.5 text-sm',
         xs: 'h-8 gap-1.5 px-3 has-[>svg]:px-2.5 text-xs',
         lg: 'h-10 px-6 has-[>svg]:px-4 text-lg',
+        /** Нові сторінки: на телефоні під палець, на комп'ютері компактніша. */
+        md: 'h-11 rounded-lg px-4 text-base font-semibold has-[>svg]:px-4 sm:h-10',
         icon: 'size-9',
       },
     },
