@@ -1,85 +1,51 @@
-import { Server, ServerStatus } from '@/shared/sdk/types';
 import { ColumnDef } from '@tanstack/react-table';
-import { BanIcon, EditIcon, HandHeartIcon, TrashIcon } from 'lucide-react';
 
-import { observer } from 'mobx-react-lite';
-import { session } from '@/entities/session/session.state';
-import { View } from '@/features/view';
-import { ServerStatusText } from '@/entities/server/ui/server-text';
-import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
+import { Server, ServerStatus } from '@/shared/sdk/types';
+import { DeleteButton, EditButton } from '../ui/row-actions';
+import { StatusDot } from '../ui/status-dot';
 import { serversPageState } from './state/servers-page.state';
 
 export const columns: ColumnDef<Server>[] = [
   {
-    accessorKey: 'name',
-    header: () => <div>Назва</div>,
+    id: 'name',
+    header: 'Назва',
+    meta: { width: 'minmax(0,1.4fr)' },
+    cell: ({ row }) => row.original.name,
+  },
+  {
+    id: 'status',
+    header: 'Статус',
     cell: ({ row }) => {
-      return <div>{row.original.name}</div>;
+      const isActive = row.original.status === ServerStatus.ACTIVE;
+
+      return <StatusDot tone={isActive ? 'success' : 'danger'}>{isActive ? 'Активний' : 'Не активний'}</StatusDot>;
     },
   },
-
   {
-    accessorKey: 'status',
-    header: () => <div>Статус</div>,
-    cell: observer(({ row }) => {
-      return (
-        <div>
-          <ServerStatusText status={row.original.status} />
-        </div>
-      );
-    }),
+    id: 'ip',
+    header: 'IP',
+    meta: { label: 'IP' },
+    cell: ({ row }) => <span className="font-mono text-[0.9375rem] text-zinc-300">{row.original.ip}</span>,
   },
-
   {
-    accessorKey: 'ip',
-    header: () => <div>IP</div>,
-    cell: observer(({ row }) => {
-      return <div>{row.original.ip}</div>;
-    }),
+    id: 'port',
+    header: 'Порт',
+    meta: { width: '6.875rem', label: 'Порт' },
+    cell: ({ row }) => <span className="font-mono text-[0.9375rem] text-zinc-300">{row.original.port}</span>,
   },
-
   {
-    accessorKey: 'port',
-    header: () => <div>Порт</div>,
-    cell: observer(({ row }) => {
-      return <div>{row.original.port}</div>;
-    }),
-  },
-
-  {
-    accessorKey: 'actions',
-    header: () => <div>Дії</div>,
-    cell: observer(({ row }) => {
-      if (session.user?.data?.id === row.original.id) {
-        return null;
-      }
+    id: 'actions',
+    meta: { width: '5.375rem' },
+    cell: ({ row }) => {
+      const server = row.original;
+      const { modal } = serversPageState.manageServer;
 
       return (
-        <RowMenu title={`Дії: ${row.original.name}`}>
-          <MenuItem
-            icon={<EditIcon />}
-            onSelect={() => {
-              serversPageState.manageServer.modal.open({
-                server: row.original,
-                mode: 'manage',
-              });
-            }}>
-            Редагувати
-          </MenuItem>
-
-          <MenuItem
-            icon={<TrashIcon />}
-            danger
-            onSelect={() => {
-              serversPageState.manageServer.modal.open({
-                server: row.original,
-                mode: 'delete',
-              });
-            }}>
-            Видалити
-          </MenuItem>
-        </RowMenu>
+        <>
+          <EditButton name={server.name} onClick={() => modal.open({ server, mode: 'manage' })} />
+          <DeleteButton name={server.name} onClick={() => modal.open({ server, mode: 'delete' })} />
+        </>
       );
-    }),
+    },
   },
 ];

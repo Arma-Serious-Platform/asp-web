@@ -1,7 +1,6 @@
 'use client';
 
-import { AdminSidebar } from '@/app/(authorized)/admin/ui/admin-sidebar';
-import { Layout } from '@/widgets/layout';
+import { AdminLayout } from '@/app/(authorized)/admin/ui/admin-layout';
 import { session } from '@/entities/session/session.state';
 import { observer } from 'mobx-react-lite';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +8,7 @@ import { parseAsArrayOf, parseAsString, useQueryStates } from 'nuqs';
 import { usersPageState } from './state/users-page.state';
 import { useDebounce } from 'react-use';
 import { DataTable } from '@/shared/ui/organisms/data-table';
-import { columns } from './data';
+import { columns, STEAM_ID_COLUMN } from './data';
 import { UserAdminActionsModals } from '@/app/(authorized)/admin/users';
 import { useAdminRouteGuard } from '@/app/(authorized)/admin/state/use-tech-admin-routes-guard';
 import { UserFilters, UserFiltersState } from './ui/user-filters';
@@ -22,13 +21,9 @@ const emptyFilters: UserFiltersState & { search: string } = {
   warningCount: null,
 };
 
-const toUsersListQuery = (
-  params: UserFiltersState & { search: string },
-): FindUsersDto => {
+const toUsersListQuery = (params: UserFiltersState & { search: string }): FindUsersDto => {
   const warningCount =
-    params.warningCount !== null && params.warningCount !== ''
-      ? Number(params.warningCount)
-      : undefined;
+    params.warningCount !== null && params.warningCount !== '' ? Number(params.warningCount) : undefined;
 
   return {
     take: 25,
@@ -36,8 +31,7 @@ const toUsersListQuery = (
     search: params.search || '',
     ...(params.roles?.length && { roles: params.roles as UserRole[] }),
     ...(params.status && { status: params.status as UserStatus }),
-    ...(warningCount !== undefined &&
-      Number.isFinite(warningCount) && { warningCount }),
+    ...(warningCount !== undefined && Number.isFinite(warningCount) && { warningCount }),
   };
 };
 
@@ -65,13 +59,7 @@ const AdminPage = observer(() => {
   }, [params.search]);
 
   const isFilterApplied = useMemo(
-    () =>
-      Boolean(
-        params.search ||
-          params.roles?.length ||
-          params.status ||
-          params.warningCount,
-      ),
+    () => Boolean(params.search || params.roles?.length || params.status || params.warningCount),
     [params],
   );
 
@@ -79,61 +67,71 @@ const AdminPage = observer(() => {
     usersPageState.pagination.init(toUsersListQuery(params));
   }, [params]);
 
+  const reset = () => {
+    setSearch('');
+    setParams({ ...emptyFilters });
+  };
+
+  const { pagination } = usersPageState;
+
+  const visibleColumns = useMemo(
+    () => columns.filter(column => session.canSeeSensitiveUsersData || column.id !== STEAM_ID_COLUMN),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session.canSeeSensitiveUsersData],
+  );
+
   return (
-    <Layout className="flex w-full mt-10 container mx-auto h-full">
-      <div className="flex flex-col bg-card w-full p-4 paper">
-        <AdminSidebar className="mb-4" />
+    <AdminLayout title="Гравці" total={pagination.total}>
+      <UserAdminActionsModals
+        model={usersPageState.adminActions}
+        onBanSuccess={user => {
+          usersPageState.afterBanUser(user);
+        }}
+        onUnbanSuccess={user => {
+          usersPageState.afterUnbanUser(user);
+        }}
+        onChangeNicknameSuccess={user => {
+          usersPageState.afterChangeNickname(user);
+        }}
+        onIssueWarningSuccess={response => {
+          usersPageState.afterIssueWarning(response);
+        }}
+        onWarningRemoved={warning => {
+          usersPageState.afterWarningRemoved(warning);
+        }}
+        onChangeRoleSuccess={(userId, roles) => {
+          usersPageState.afterChangeRole(userId, roles);
+        }}
+        onSetUserAchievementsSuccess={(userId, achievements) => {
+          usersPageState.afterSetUserAchievements(userId, achievements);
+        }}
+      />
 
-        <h1 className="text-2xl font-bold mb-2">Гравці</h1>
+      <UserFilters
+        search={search}
+        onSearchChange={setSearch}
+        filters={params}
+        setFilters={patch => setParams(patch)}
+        isFilterApplied={isFilterApplied}
+        onReset={reset}
+      />
 
-        <UserAdminActionsModals
-          model={usersPageState.adminActions}
-          onBanSuccess={user => {
-            usersPageState.afterBanUser(user);
-          }}
-          onUnbanSuccess={user => {
-            usersPageState.afterUnbanUser(user);
-          }}
-          onChangeNicknameSuccess={user => {
-            usersPageState.afterChangeNickname(user);
-          }}
-          onIssueWarningSuccess={response => {
-            usersPageState.afterIssueWarning(response);
-          }}
-          onWarningRemoved={warning => {
-            usersPageState.afterWarningRemoved(warning);
-          }}
-          onChangeRoleSuccess={(userId, roles) => {
-            usersPageState.afterChangeRole(userId, roles);
-          }}
-          onSetUserAchievementsSuccess={(userId, achievements) => {
-            usersPageState.afterSetUserAchievements(userId, achievements);
-          }}
-        />
-
-        <UserFilters
-          search={search}
-          onSearchChange={setSearch}
-          filters={params}
-          setFilters={patch => setParams(patch)}
-          isFilterApplied={isFilterApplied}
-          onReset={() => {
-            setSearch('');
-            setParams({ ...emptyFilters });
-          }}
-        />
-
-        <DataTable
-          columns={columns}
-          data={usersPageState.pagination.data}
-          total={usersPageState.pagination.total}
-          isLoading={usersPageState.pagination.loader.isLoading}
-          onLoadMore={() => {
-            usersPageState.pagination.loadMore();
-          }}
-        />
-      </div>
-    </Layout>
+      <DataTable
+        label="Гравці"
+        hasSingleAction
+        columns={visibleColumns}
+        data={pagination.data}
+        total={pagination.total}
+        isLoading={pagination.loader.isLoading}
+        getRowClassName={user =>
+          user.data.status === UserStatus.BANNED ? 'bg-red-600/10 @min-[860px]:hover:bg-red-600/14' : undefined
+        }
+        onLoadMore={() => {
+          pagination.loadMore();
+        }}
+        onReset={isFilterApplied ? reset : undefined}
+      />
+    </AdminLayout>
   );
 });
 

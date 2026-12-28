@@ -286,6 +286,21 @@ class MissionModel extends createEntity(MissionSchema) {
     };
   };
 
+  /** Кому допомагає союзна фракція: "Союзник атаки" або "Союзник №1" у зустрічному бою. */
+  static getFriendlySideLabel = (
+    objective: MissionObjective | null | undefined,
+    version: Pick<MissionVersion, 'friendlyTo' | 'attackSideType'>,
+  ) => {
+    const isAttackAlly = version.friendlyTo === version.attackSideType;
+
+    if (objective === MissionObjective.ENCOUTER_BATTLE) return isAttackAlly ? 'Союзник №1' : 'Союзник №2';
+
+    return isAttackAlly ? 'Союзник атаки' : 'Союзник оборони';
+  };
+
+  static getTotalSlots = (version: MissionVersion) =>
+    version.attackSideSlots + version.defenseSideSlots + (version.friendlySideSlots ?? 0);
+
   /** Mission file role names may be prefixed with an index, e.g. `3: Rifleman`. */
   static stripRoleNamePrefix = (value: string) => value.replace(/^\d+[:.]\s*/, '');
 

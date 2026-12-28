@@ -1,12 +1,13 @@
 'use client';
 
 import { observer } from 'mobx-react-lite';
-import { Button } from '@/shared/ui/atoms/button';
 import { DateInput } from '@/shared/ui/atoms/input';
 import { Select } from '@/shared/ui/atoms/select';
 import { NEWS_TYPE_LABELS } from '@/entities/news';
 import { NewsType } from '@/shared/sdk/news/news.schemas';
 import { mapUsersToSelectOptions } from '@/entities/user/ui/user-select-options';
+import { cn } from '@/shared/utils/cn';
+import { AdminFilters, FILTER_CLASS_NAME } from '../../ui/admin-filters';
 import { newsPageState } from '../state/news-page.state';
 
 export type NewsFiltersState = {
@@ -34,14 +35,16 @@ const publishedOptions = [
   { label: 'Чернетки', value: 'false' },
 ];
 
-const filterControlClassName = 'min-w-[8.5rem] flex-1 basis-[8.5rem]';
-
 export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApplied }: NewsFiltersProps) => {
   const authorOptions = mapUsersToSelectOptions(newsPageState.manageNews.authors);
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <div className={filterControlClassName}>
+    <AdminFilters
+      className="sm:grid-cols-6"
+      activeCount={Object.values(filters).filter(value => value?.length).length}
+      isFilterApplied={isFilterApplied}
+      onReset={onReset}>
+      <div className={cn(FILTER_CLASS_NAME, 'sm:col-span-2')}>
         <Select
           title="Автор"
           clearLabel="Усі автори"
@@ -51,7 +54,7 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
           onChange={value => setFilters({ authorId: value || null })}
         />
       </div>
-      <div className={filterControlClassName}>
+      <div className={cn(FILTER_CLASS_NAME, 'sm:col-span-2')}>
         <Select
           title="Тип"
           clearLabel="Усі типи"
@@ -60,7 +63,7 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
           onChange={value => setFilters({ type: value || null })}
         />
       </div>
-      <div className={filterControlClassName}>
+      <div className={cn(FILTER_CLASS_NAME, 'sm:col-span-2')}>
         <Select
           title="Статус"
           clearLabel="Усі статуси"
@@ -69,7 +72,7 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
           onChange={value => setFilters({ published: value || null })}
         />
       </div>
-      <div className={filterControlClassName}>
+      <div className={cn(FILTER_CLASS_NAME, 'sm:col-span-3')}>
         <DateInput
           placeholder="Від"
           mode="date"
@@ -77,7 +80,7 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
           onChange={e => setFilters({ dateFrom: e.target.value || null })}
         />
       </div>
-      <div className={filterControlClassName}>
+      <div className={cn(FILTER_CLASS_NAME, 'sm:col-span-3')}>
         <DateInput
           placeholder="До"
           mode="date"
@@ -85,11 +88,6 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
           onChange={e => setFilters({ dateTo: e.target.value || null })}
         />
       </div>
-      {isFilterApplied && (
-        <Button size="md" variant="ghost" onClick={onReset}>
-          Скинути
-        </Button>
-      )}
-    </div>
+    </AdminFilters>
   );
 });

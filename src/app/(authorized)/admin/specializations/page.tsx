@@ -1,18 +1,23 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import dayjs from 'dayjs';
+import { MedalIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 
 import { session } from '@/entities/session/session.state';
 import { ManageSpecializationModal } from './ui/manage';
-import { Button } from '@/shared/ui/atoms/button';
 import { Input } from '@/shared/ui/atoms/input';
-import { DataTable } from '@/shared/ui/organisms/data-table';
-import { Layout } from '@/widgets/layout';
-import { AdminSidebar } from '@/app/(authorized)/admin/ui/admin-sidebar';
+import { DataList } from '@/shared/ui/organisms/data-list';
+import { AddButton, AdminLayout } from '@/app/(authorized)/admin/ui/admin-layout';
 import { useAdminRouteGuard } from '@/app/(authorized)/admin/state/use-tech-admin-routes-guard';
 import { specializationsPageState } from './state/specializations-page.state';
-import { columns } from './data';
+import { AdminImage } from '../ui/admin-image';
+import { DeleteButton, EditButton } from '../ui/row-actions';
+import { Tile, TileList } from '../ui/admin-tiles';
+
+/** Колір, яким сайт показує спеціалізацію без власного. */
+const DEFAULT_COLOR = '#84cc16';
 
 const AdminSpecializationsPage = observer(() => {
   useAdminRouteGuard(session.canManageSpecializations);
@@ -32,43 +37,68 @@ const AdminSpecializationsPage = observer(() => {
     );
   }, [search, specializationsPageState.specializations]);
 
-  return (
-    <Layout className="container mx-auto mt-10 flex h-full w-full">
-      <div className="flex w-full flex-col bg-card p-4 paper">
-        <ManageSpecializationModal
-          state={specializationsPageState.manageSpecialization}
-          onCreateSuccess={() => void specializationsPageState.load()}
-          onUpdateSuccess={() => void specializationsPageState.load()}
-          onDeleteSuccess={() => void specializationsPageState.load()}
-        />
-        <AdminSidebar className="mb-4" />
-        <div className="mb-2 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Спеціалізації</h1>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => specializationsPageState.manageSpecialization.modal.open({ mode: 'manage' })}>
-            Додати спеціалізацію
-          </Button>
-        </div>
+  const { modal } = specializationsPageState.manageSpecialization;
 
+  return (
+    <AdminLayout
+      title="Спеціалізації"
+      total={filteredSpecializations.length}
+      action={<AddButton onClick={() => modal.open({ mode: 'manage' })}>Додати спеціалізацію</AddButton>}>
+      <ManageSpecializationModal
+        state={specializationsPageState.manageSpecialization}
+        onCreateSuccess={() => void specializationsPageState.load()}
+        onUpdateSuccess={() => void specializationsPageState.load()}
+        onDeleteSuccess={() => void specializationsPageState.load()}
+      />
+
+      <div className="mb-3 sm:max-w-110">
         <Input
           searchIcon
+          closeIcon
           autoFocus
-          placeholder="Пошук за назвою..."
-          className="mb-4 max-w-md"
+          aria-label="Пошук за назвою"
+          placeholder="Пошук за назвою"
           value={search}
           onChange={event => setSearch(event.target.value)}
         />
-
-        <DataTable
-          columns={columns}
-          data={filteredSpecializations}
-          total={filteredSpecializations.length}
-          isLoading={specializationsPageState.loader.isLoading}
-        />
       </div>
-    </Layout>
+
+      <DataList
+        count={filteredSpecializations.length}
+        isLoading={specializationsPageState.loader.isLoading}
+        onReset={search ? () => setSearch('') : undefined}>
+        <TileList isWide>
+          {filteredSpecializations.map(specialization => (
+            <Tile
+              key={specialization.id}
+              title={specialization.name}
+              image={<AdminImage url={specialization.icon?.url} icon={MedalIcon} />}
+              actions={
+                <>
+                  <EditButton
+                    name={specialization.name}
+                    onClick={() => modal.open({ specialization, mode: 'manage' })}
+                  />
+                  <DeleteButton
+                    name={specialization.name}
+                    onClick={() => modal.open({ specialization, mode: 'delete' })}
+                  />
+                </>
+              }>
+              <p className="flex items-center gap-1.5 font-mono">
+                <span
+                  aria-hidden
+                  className="size-2.75 shrink-0 rounded-full"
+                  style={{ backgroundColor: specialization.color || DEFAULT_COLOR }}
+                />
+                {specialization.color || DEFAULT_COLOR}
+              </p>
+              <p>Створено {dayjs(specialization.createdAt).format('DD.MM.YYYY HH:mm')}</p>
+            </Tile>
+          ))}
+        </TileList>
+      </DataList>
+    </AdminLayout>
   );
 });
 
