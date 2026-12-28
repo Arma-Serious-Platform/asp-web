@@ -45,7 +45,8 @@ export const SquadNav: FC<{ squadId: string; squads: SquadModel[] }> = observer(
   const ordered = [...squads].sort(
     (a, b) => SIDE_ORDER[a.sideType] - SIDE_ORDER[b.sideType] || (b.data.activeCount ?? 0) - (a.data.activeCount ?? 0),
   );
-  const index = ordered.findIndex(squad => squad.id === squadId);
+  // В адресі може бути і тег загону: /squads/RTG.
+  const index = ordered.findIndex(squad => squad.id === squadId || squad.data.tag === squadId);
   const hasNeighbours = index !== -1 && ordered.length > 1;
   const prev = hasNeighbours ? ordered[(index - 1 + ordered.length) % ordered.length] : undefined;
   const next = hasNeighbours ? ordered[(index + 1) % ordered.length] : undefined;
