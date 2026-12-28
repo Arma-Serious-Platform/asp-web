@@ -31,6 +31,9 @@ export const EMPTY_BLOCK_CLASS_NAME = `${CARD_CLASS_NAME} px-5 py-9 text-center`
 /** Відступ під вкладками і між картками. */
 export const PANEL_CLASS_NAME = 'grid gap-2.5 pt-2.5';
 
+/** Надзаголовок над заголовком блока: «Склад сторін», «Опис». */
+export const EYEBROW_CLASS_NAME = 'text-[13px] leading-tight font-bold tracking-[0.14em] text-lime-400 uppercase';
+
 /** Заголовок картки. */
 export const HEADING_CLASS_NAME = 'text-[1.3125rem] leading-tight font-bold tracking-tight';
 
