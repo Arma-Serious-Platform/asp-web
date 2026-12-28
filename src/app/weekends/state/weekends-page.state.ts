@@ -104,7 +104,11 @@ class WeekendsPageState {
       const { data } = await weekendsApi.findWeekendById(id);
 
       runInAction(() => {
-        this.linked = data;
+        // Один анонс API віддає інакше, ніж список: місія лежить усередині версії.
+        this.linked = {
+          ...data,
+          games: data.games?.map(game => ({ ...game, mission: game.mission ?? game.missionVersion?.mission })),
+        };
       });
     } catch {
       // Анонс видалили або ще не опублікували — показуємо сторінку без нього.

@@ -129,17 +129,20 @@ export const groupByDay = (items: NumberedGame[]) => {
   return [...days.entries()].map(([date, games]) => ({ date, games })).sort((a, b) => a.date.localeCompare(b.date));
 };
 
-/** «11 та 13 грудня», «27 листопада та 1 грудня». */
+/** «11 та 13 грудня», «11, 12 та 13 грудня», «27 листопада та 1 грудня». */
 export const formatWeekendDates = (weekend: Weekend) => {
   const days = groupByDay(getNumberedGames(weekend)).map(day => day.date);
-  const first = days[0];
-  const last = days.at(-1);
+  const last = days.pop();
 
-  if (!first || !last) return weekend.name;
-  if (first === last) return formatDayWithYear(first);
+  if (!last) return weekend.name;
+  if (!days.length) return formatDayWithYear(last);
 
-  const isSameMonth = first.slice(0, 7) === last.slice(0, 7);
-  return `${isSameMonth ? formatGameDate(first, 'D') : formatGameDate(first, 'D MMMM')} та ${formatDayWithYear(last)}`;
+  // Місяць пишемо лише там, де він змінюється.
+  const previous = days.map((day, index) => {
+    const isSameMonth = day.slice(0, 7) === (days[index + 1] ?? last).slice(0, 7);
+    return formatGameDate(day, isSameMonth ? 'D' : 'D MMMM');
+  });
+  return `${previous.join(', ')} та ${formatDayWithYear(last)}`;
 };
 
 /** Найближча майбутня гра анонсу. `Infinity`, якщо всі ігри вже пройшли. */
