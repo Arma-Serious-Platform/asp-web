@@ -51,6 +51,7 @@ export const WeekendFilters = observer(({ filters, setFilters, onReset, isFilter
           placeholder="Усі місії"
           localSearch
           multiple
+          canReset
           options={missionOptions}
           value={filters.missionIds ?? []}
           onChange={value => setFilters({ missionIds: value.length ? value : null })}

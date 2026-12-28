@@ -55,6 +55,7 @@ export const UserFilters = observer(
             placeholder="Усі ролі"
             localSearch
             multiple
+            canReset
             options={roleOptions}
             value={filters.roles ?? []}
             onChange={value => setFilters({ roles: value.length ? value : null })}

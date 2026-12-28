@@ -47,6 +47,7 @@ type SingleSelectProps = BaseSelectProps & {
   /** Перший пункт, що знімає вибір: «Усі статуси». */
   clearLabel?: string;
   summary?: never;
+  canReset?: never;
 };
 
 type MultipleSelectProps = BaseSelectProps & {
@@ -57,6 +58,8 @@ type MultipleSelectProps = BaseSelectProps & {
   clearLabel?: never;
   /** Текст у полі замість переліку обраного, коли сам перелік показано поруч. */
   summary?: string;
+  /** Кнопка «Скинути» знімає все обране. Не вмикайте, якщо кожна зміна одразу йде на сервер. */
+  canReset?: boolean;
 };
 
 type RowProps = {
@@ -119,6 +122,7 @@ const Select: FC<SingleSelectProps | MultipleSelectProps> = props => {
     onOpenChange,
   } = props;
   const { multiple, required, clearLabel, summary } = props;
+  const canReset = props.canReset && props.value.length > 0;
   const closeOnSelect = props.closeOnSelect ?? !multiple;
   const hasSearch = Boolean(onSearch || localSearch);
 
@@ -376,9 +380,9 @@ const Select: FC<SingleSelectProps | MultipleSelectProps> = props => {
           </div>
         </div>
 
-        {props.multiple && (props.value.length > 0 || isSheet) && (
+        {props.multiple && (canReset || isSheet) && (
           <div className="flex shrink-0 justify-between gap-2 border-t border-white/10 p-1.5">
-            {props.value.length > 0 && (
+            {canReset && (
               <button
                 type="button"
                 className={cn(

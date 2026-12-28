@@ -80,6 +80,7 @@ const ManageUserAchievementsModal: FC<{
       <PlayerSubject user={user} />
       <Select
         multiple
+        canReset
         localSearch
         closeOnSelect={false}
         label="Нагороди"

@@ -66,6 +66,10 @@ export const PlayerPicker = (props: PlayerPickerProps) => {
         value={search}
         disabled={disabled}
         onChange={event => setSearch(event.target.value)}
+        onKeyDown={event => {
+          // Enter у пошуку не надсилає форму: обраним ще може бути попередній гравець.
+          if (event.key === 'Enter') event.preventDefault();
+        }}
       />
       {props.multiple && selectedIds.length > 0 && (
         <ul aria-label="Обрані гравці" className={cn('flex max-h-24 flex-wrap gap-1.5', SCROLL_CLASS_NAME)}>

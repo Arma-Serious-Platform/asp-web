@@ -99,6 +99,7 @@ const CoauthorsField: FC<CoauthorsFieldProps> = ({ users, value, onChange, isLoa
     <div>
       <Select
         multiple
+        canReset
         localSearch
         title="Співавтори"
         label={
