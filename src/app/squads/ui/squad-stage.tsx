@@ -112,7 +112,7 @@ const SquadDetails: FC<SquadDetailsProps> = observer(
               textOnly
               message={data.description}
               // Абзаци опису стають суцільним текстом, щоб його можна було обрізати за рядками.
-              className="inline text-base whitespace-normal xl:text-lg [&_br]:hidden [&_li]:inline [&_ol]:inline [&_ol]:p-0 [&_p]:inline [&_p]:whitespace-normal [&_p]:after:content-['_'] [&_ul]:inline [&_ul]:p-0"
+              className="inline text-base whitespace-normal xl:text-lg [&_br]:hidden [&_br+*]:before:content-['_'] [&_li]:inline [&_li]:after:content-['_'] [&_ol]:inline [&_ol]:p-0 [&_p]:inline [&_p]:whitespace-normal [&_p]:after:content-['_'] [&_ul]:inline [&_ul]:p-0"
             />
           ) : (
             <span className="text-zinc-300">Загін ще не розповів про себе</span>
