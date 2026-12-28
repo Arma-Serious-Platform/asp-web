@@ -1,249 +1,125 @@
+'use client';
+
+import { Tabs } from '@base-ui/react/tabs';
+import { ArrowRightIcon, CheckIcon } from 'lucide-react';
+import { observer } from 'mobx-react-lite';
+import { FC, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+
+import { session } from '@/entities/session/session.state';
 import { Button } from '@/shared/ui/atoms/button';
-import { CodeCopy } from '@/shared/ui/organisms/code-copy';
+import { CARD_CLASS_NAME, FOCUS_RING_CLASS_NAME } from '@/shared/ui/design-system';
 import { cn } from '@/shared/utils/cn';
-import { DownloadIcon } from 'lucide-react';
 
-import { FC } from 'react';
+import { AccountGuide } from './guide/account-guide';
+import { ModsGuide } from './guide/mods-guide';
+import { RadioGuide } from './guide/radio-guide';
+import { SECTION_CLASS_NAME, SECTION_TITLE_CLASS_NAME } from './styles';
 
-const InstallationGuide: FC<{
-  className?: string;
-}> = ({ className }) => {
-  const steps: { title: string; description: React.ReactNode }[] = [
-    {
-      title: 'Завантажте Resilio Sync',
-      description: (
-        <p>
-          Перейдіть на офіційний сайт{' '}
-          <a
-            className="text-primary hover:underline"
-            href="https://www.resilio.com/individuals/"
-            target="_blank"
-            rel="noopener noreferrer">
-            Resilio Sync
-          </a>{' '}
-          та встановіть програму
-        </p>
-      ),
-    },
-    {
-      title: 'Додайте роздачу модів',
-      description: (
-        <p>
-          Натисніть на плюсик у верхньому лівому куті Resilio Sync і виберіть
-          <b> "Ввести ключ або посилання"</b>. Введіть ключ моду.
-          <br />
-          <br />
-          Рекомендуємо створити теку для всіх модів, які додаються через ключі (Наприклад: VTG Pack). У цій теці
-          створюйте підтеки з назвами:
-          <br />
-          "VTG Core", "VTG Mods", "VTG BW" та "VTG Maps" <b>під кожний окремий ключ</b>.
-        </p>
-      ),
-    },
-    {
-      title: 'Налаштуйте параметри',
-      description: (
-        <p>
-          Правою кнопкою миші на роздачі оберіть <b>"Налаштування"</b>.<br />
-          Зніміть галочку з <b>"Зберігати видалені файли в архіві"</b> та поставте галочку на{' '}
-          <b>"Перезаписувати змінені файли"</b>.
-        </p>
-      ),
-    },
-    {
-      title: 'Додайте моди до Arma 3',
-      description: (
-        <p>
-          Відкрийте лаунчер Arma 3, перейдіть в <b>"Mods"</b> та додайте завантажені моди через <b>"Local Mods"</b>.
-        </p>
-      ),
-    },
-    {
-      title: 'Встановіть моди зі Steam Workshop',
-      description: (
-        <p>
-          Завантажте моди зі{' '}
-          <a
-            className="text-primary hover:underline"
-            href="https://steamcommunity.com/sharedfiles/filedetails/?id=3105364650">
-            Steam Workshop
-          </a>
-        </p>
-      ),
-    },
-  ];
+const PARTS = [
+  {
+    title: 'Реєстрація та Steam ID',
+    shortTitle: 'Реєстрація',
+    description: 'Акаунт на сайті',
+    Content: AccountGuide,
+  },
+  {
+    title: 'Встановлення збірки',
+    shortTitle: 'Збірка',
+    description: 'Моди для Arma 3',
+    Content: ModsGuide,
+  },
+  {
+    title: 'Task Force Radio',
+    shortTitle: 'Рація',
+    description: 'Зв’язок у TeamSpeak 3',
+    Content: RadioGuide,
+  },
+];
+
+/** «Як почати грати»: три частини, відкрита одна. У кого вже підключено Steam, той починає зі збірки. */
+export const InstallationGuide: FC = observer(() => {
+  const sectionRef = useRef<HTMLElement>(null);
+  const isAccountReady = Boolean(session.user?.data?.steamId);
+  const [activePart, setActivePart] = useState(isAccountReady ? 1 : 0);
+
+  const openPart = (part: number) => {
+    // Прокрутка рахує висоту вже відкритої частини, а не попередньої.
+    flushSync(() => setActivePart(part));
+    sectionRef.current?.scrollIntoView();
+    sectionRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[part]?.focus({ preventScroll: true });
+  };
 
   return (
-    <div className={cn('flex flex-col gap-10', className)}>
-      {steps.map((step, index) => (
-        <div key={step.title} className="flex gap-4">
-          <div className="bg-primary rounded-full size-10 flex items-center justify-center text-2xl font-bold shrink-0">
-            {index + 1}
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold">{step.title}</h3>
-            <div>{step.description}</div>
-          </div>
-        </div>
-      ))}
-    </div>
+    <section ref={sectionRef} id="installation-guide" className={SECTION_CLASS_NAME}>
+      <h2 className={SECTION_TITLE_CLASS_NAME}>Як почати грати</h2>
+      <Tabs.Root value={activePart} onValueChange={setActivePart} className="mt-3.5 md:mt-4.5">
+        <Tabs.List activateOnFocus aria-label="Частини інструкції" className="grid grid-cols-3 gap-1.5 md:gap-2">
+          {PARTS.map(({ title, shortTitle, description }, index) => {
+            const isActive = index === activePart;
+
+            return (
+              <Tabs.Tab
+                key={title}
+                value={index}
+                className={cn(
+                  'flex min-h-21 cursor-pointer flex-col items-start justify-between gap-2 rounded-[14px] p-3 text-left transition-colors md:min-h-19.5 md:flex-row md:items-center md:justify-start md:gap-3 md:px-3.5 md:py-2.5 lg:gap-4 lg:px-5',
+                  isActive ? 'bg-lime-700' : 'bg-white/5.5 hover:bg-white/12',
+                  FOCUS_RING_CLASS_NAME,
+                )}>
+                <span
+                  aria-hidden
+                  className={cn(
+                    'text-[38px] leading-[0.8] font-extrabold tracking-tighter md:text-[50px]',
+                    isActive ? 'text-white' : 'text-zinc-500',
+                  )}>
+                  {index + 1}
+                </span>
+                <span className="min-w-0 text-[17px] leading-tight font-bold md:hidden">{shortTitle}</span>
+                <span className="min-w-0 flex-1 max-md:hidden">
+                  <span className="block text-lg leading-tight font-bold lg:text-xl">{title}</span>
+                  <span className={cn('mt-0.5 block text-[15px]', isActive ? 'text-white' : 'text-zinc-300')}>
+                    {description}
+                  </span>
+                </span>
+                {index === 0 && isAccountReady && (
+                  <CheckIcon
+                    role="img"
+                    aria-label="Виконано"
+                    className={cn('size-6 shrink-0 max-lg:hidden', isActive ? 'text-white' : 'text-lime-400')}
+                  />
+                )}
+              </Tabs.Tab>
+            );
+          })}
+        </Tabs.List>
+        {PARTS.map(({ title, Content }, index) => {
+          const nextPart = PARTS.at(index + 1);
+
+          return (
+            <Tabs.Panel
+              key={title}
+              value={index}
+              // Текст усіх частин лишається на сторінці: його бачать пошукові системи.
+              keepMounted
+              className={cn(CARD_CLASS_NAME, 'mt-2', FOCUS_RING_CLASS_NAME)}>
+              <Content />
+              {nextPart && (
+                <div className="flex justify-end border-t border-white/8 px-4 pt-3 pb-4 md:px-6 md:py-3.5">
+                  <Button
+                    variant="soft"
+                    size="md"
+                    className="max-md:w-full md:min-w-57.5"
+                    onClick={() => openPart(index + 1)}>
+                    Далі: {nextPart.title}
+                    <ArrowRightIcon aria-hidden />
+                  </Button>
+                </div>
+              )}
+            </Tabs.Panel>
+          );
+        })}
+      </Tabs.Root>
+    </section>
   );
-};
-
-const InstallationGuideLinks: FC<{
-  className?: string;
-}> = ({ className }) => {
-  const links: { title: string; href: string }[] = [
-    {
-      title: 'CUP Terrain - Core',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=583496184',
-    },
-    {
-      title: 'CUP Terrain - Maps',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=583544987',
-    },
-    {
-      title: 'CUP Terrain - Maps 2.0',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=1981964169',
-    },
-    {
-      title: 'RHSAFRF',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=843425103',
-    },
-    {
-      title: 'RHSUSAF',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=843577117',
-    },
-    {
-      title: 'RHSGREF',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=843593391',
-    },
-    {
-      title: 'RHSSAF',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=843632231',
-    },
-    {
-      title: 'JSRS SOUNDMOD (опційно)',
-      href: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3407948300',
-    },
-  ];
-
-  const copyLinks: { title: string; copy: string }[] = [
-    {
-      title: 'VTG Core [Resilio Sync]',
-      copy: 'BAS6RWNNWSIBGMQYHXGTEKCOSMY3RFC4B',
-    },
-    {
-      title: 'VTG Maps [Resilio Sync]',
-      copy: 'BYWUG6X57POZVB7XQMJ4N6UNLUYYMF4PE',
-    },
-    {
-      title: 'VTG Mods [Resilio Sync]',
-      copy: 'B6C22A7XUCYUMIW77NAOSNXP4WJYBVNXY',
-    },
-    {
-      title: 'VTG BW [Resilio Sync]',
-      copy: 'BCNBSEE5BORY3MB2AAHRMZRZNEWS73VSH',
-    },
-  ];
-
-  return (
-    <div className={cn('flex flex-col gap-4 w-full text-lg', className)}>
-      <div className="flex flex-col gap-4">
-        {links.map(link => (
-          <a key={link.title} href={link.href} className="w-fit" target="_blank" rel="noopener noreferrer">
-            <Button size="sm">{link.title}</Button>
-          </a>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-4">
-        {copyLinks.map(copy => (
-          <div key={copy.title}>
-            <p>{copy.title}</p>
-            <CodeCopy string={copy.copy} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-const TeamSpeakGuide: FC<{ className?: string }> = ({ className }) => {
-  const steps: { title: string; description: React.ReactNode }[] = [
-    {
-      title: 'Завантажте TeamSpeak 3',
-      description: (
-        <p>
-          Перейдіть на офіційний сайт{' '}
-          <a
-            href="https://teamspeak.com/en/downloads/#ts3client"
-            className="text-primary hover:underline"
-            target="_blank"
-            rel="noopener noreferrer">
-            TeamSpeak 3
-          </a>{' '}
-          для завантаження та встановлення програми.
-        </p>
-      ),
-    },
-    {
-      title: 'Встановіть плагін Task Force Radio',
-      description: (
-        <div className="flex flex-col gap-2">
-          <p>
-            Після завантаження TeamSpeak 3 обов'язково встановіть плагін, який прикріплено нижче.
-            <br />
-            Для цього відкрийте файл за допомогою TeamSpeak 3 та виконайте встановлення.
-          </p>
-          <a download href="/files/task_force_radio.ts3_plugin" className="w-fit">
-            <Button size="sm">
-              <DownloadIcon className="size-4" /> Завантажити плагін рації
-            </Button>
-          </a>
-        </div>
-      ),
-    },
-    {
-      title: 'Вимкніть плагін Overwolf',
-      description: (
-        <p>
-          Вимкніть або видаліть плагін Overwolf у TeamSpeak 3. Використання цього плагіну заборонено правилами проекту!
-        </p>
-      ),
-    },
-    {
-      title: 'Підключення до серверу TeamSpeak 3',
-      description: (
-        <div className="flex flex-col gap-3">
-          <p>
-            При підключенні до серверу проекту в TeamSpeak 3, використовуйте нікнейм, який відповідає вашому нікнейму
-            в Discord.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <b>TeamSpeak IP:</b>
-            <CodeCopy string="vtgarma3" />
-          </div>
-        </div>
-      ),
-    },
-  ];
-
-  return (
-    <div className={cn('flex flex-col gap-4', className)}>
-      {steps.map((step, index) => (
-        <div key={step.title} className="flex gap-4">
-          <div className="bg-primary rounded-full size-10 flex items-center justify-center text-2xl font-bold shrink-0">
-            {index + 1}
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold">{step.title}</h3>
-            <div>{step.description}</div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-};
-
-export { InstallationGuide, TeamSpeakGuide, InstallationGuideLinks };
+});

@@ -1,81 +1,75 @@
-'use client';
+import { FC } from 'react';
 
 import { getSiteLogo } from '@/shared/lib/site-logo';
-import { ServerInfo } from '@/widgets/hero/ui/server-info';
-
 import { Button } from '@/shared/ui/atoms/button';
-import { Link } from '@/shared/ui/atoms/link';
-import classNames from 'classnames';
+import { PAGE_GUTTER_CLASS_NAME, PAGE_WIDTH_CLASS_NAME } from '@/shared/ui/design-system';
+import { cn } from '@/shared/utils/cn';
+import { ServerInfo } from '@/widgets/hero/ui/server-info';
+import { SOCIAL_LINKS } from '@/widgets/layout/ui/social-links';
 
-import { FC } from 'react';
-import { observer } from 'mobx-react-lite';
+import { Schedule } from './ui/schedule';
 
-const LogoAndTitle: FC<{
-  size?: 'md' | 'lg';
-}> = ({ size = 'md' }) => (
-  <div
-    className={classNames('relative flex flex-col items-center justify-center', {
-      'bg-[url("/images/hero.jpg")] bg-no-repeat bg-center bg-cover w-full shadow-2xl bg-fixed': size === 'md',
-    })}>
-    {size === 'md' && <div className="absolute inset-0 bg-black opacity-90 z-10" />}
-    <div className="z-10">
-      <Link href="/" className="w-fit block mx-auto hover:scale-105 transition-transform max-w-40 max-md:max-w-36">
-        <img
-          className="mx-auto w-full h-auto aspect-square"
-          src={getSiteLogo()}
-          width={512}
-          height={512}
-          fetchPriority="high"
-          alt="VTG logo"
-        />
-      </Link>
-      <h1 className="font-bold mb-4 text-center">
-        <span className="tracking-widest font-extrabold text-center text-3xl max-md:text-2xl">
-          VIRTUAL TACTICAL GAMES
-        </span>
-        <br />
-        <span
-          className={classNames('font-light text-center max-md:text-xl', {
-            'text-2xl': size === 'lg',
-            'text-xl': size === 'md',
-          })}>
-          Українська Arma III спільнота
-        </span>
-      </h1>
-    </div>
-  </div>
-);
+const ACTION_CLASS_NAME = 'h-12 rounded-[10px] text-lg max-md:flex-1 md:h-13 md:min-w-50 md:px-6.5';
 
-export const Hero: FC<{
-  className?: string;
-}> = observer(({ className }) => {
-  return (
-    <div
-      className={classNames(
-        'relative flex flex-col items-center justify-center min-h-screen w-full shadow-2xl shadow-black',
-        className,
-      )}>
-      <video
-        className="absolute inset-0 w-full h-full object-cover z-10 "
-        src="/media/hero.webm"
-        autoPlay
-        muted
-        loop
-        playsInline
+/** Перший екран головної: на всю висоту вікна за будь-якого розміру, розміри вмісту залежать і від висоти. */
+export const Hero: FC<{ className?: string }> = ({ className }) => (
+  <section
+    aria-label="Virtual Tactical Games"
+    className={cn(
+      // Кадр під відео: його видно, поки відео вантажиться або якщо в системі вимкнено анімацію.
+      'relative isolate flex min-h-svh w-full flex-col bg-black bg-[url("/media/hero-poster.webp")] bg-cover bg-center shadow-2xl shadow-black',
+      // Шапка лежить поверх відео.
+      'pt-16 pb-[clamp(10px,2.8svh,32px)] lg:pt-26',
+      PAGE_GUTTER_CLASS_NAME,
+      className,
+    )}>
+    <video
+      aria-hidden
+      className="absolute inset-0 -z-20 h-full w-full object-cover motion-reduce:hidden"
+      src="/media/hero.webm"
+      autoPlay
+      muted
+      loop
+      playsInline
+    />
+    <div aria-hidden className="absolute inset-0 -z-10 bg-black/68" />
+
+    <div className="flex flex-1 flex-col items-center justify-center py-[clamp(4px,calc(4svh-20px),24px)] text-center">
+      {/* На дуже низькому екрані лишається логотип у шапці. */}
+      <img
+        className="aspect-square w-[clamp(60px,calc(36svh-168px),150px)] md:w-[clamp(72px,18svh,230px)] [@media(max-height:480px)]:hidden max-md:[@media(max-height:600px)]:hidden"
+        src={getSiteLogo()}
+        width={512}
+        height={512}
+        fetchPriority="high"
+        alt=""
       />
-      <div className="absolute inset-0 bg-black opacity-75 z-10"></div>
-      <div className="z-20 text-white mx-auto w-full flex flex-col items-center">
-        <LogoAndTitle size="lg" />
-        <a href="#installation-guide">
-          <Button size="lg" className="uppercase hover:scale-104 transition-transform">
-            Почати грати
-          </Button>
-        </a>
-        {/* Резервуємо висоту картки сервера, щоб центрований hero не "стрибав" після завантаження даних */}
-        <div className="mt-12 flex min-h-[132px] items-start justify-center">
-          <ServerInfo className="mx-auto min-w-[200px]" />
-        </div>
+      <h1 className="mt-1.5 text-[length:clamp(32px,min(10.6vw,7svh),60px)] leading-[0.94] font-extrabold tracking-[0.03em] text-balance uppercase indent-[0.03em] md:mt-2.5 md:text-[length:clamp(34px,min(6.2vw,11svh),116px)] md:tracking-[0.045em] md:indent-[0.045em]">
+        Virtual Tactical Games
+      </h1>
+      <p className="mt-[clamp(6px,1.4svh,16px)] text-[length:clamp(20px,min(2.1vw,3.4svh),36px)] leading-tight text-zinc-200">
+        Українська Arma III спільнота
+      </p>
+      <div className="mt-[clamp(14px,3svh,34px)] flex w-full max-w-120 justify-center gap-2 md:gap-2.5">
+        <Button asChild size="md" className={ACTION_CLASS_NAME}>
+          <a href="#installation-guide">Почати грати</a>
+        </Button>
+        <Button asChild variant="soft" size="md" className={ACTION_CLASS_NAME}>
+          <a href={SOCIAL_LINKS.discord.href} target="_blank" rel="noopener noreferrer">
+            <img src={SOCIAL_LINKS.discord.src} alt="" width={22} height={22} className="size-5.5" />
+            Discord
+          </a>
+        </Button>
       </div>
     </div>
-  );
-});
+
+    <div
+      className={cn(
+        PAGE_WIDTH_CLASS_NAME,
+        'grid grid-cols-1 rounded-2xl bg-[rgba(18,21,21,0.78)] backdrop-blur-md md:grid-cols-2',
+      )}>
+      <Schedule />
+      <ServerInfo className="max-md:border-t max-md:border-white/10 md:border-l md:border-white/10" />
+    </div>
+  </section>
+);
