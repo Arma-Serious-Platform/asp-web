@@ -110,7 +110,9 @@ const groupByPlatoon = (slots: MissionSlot[]) => {
 const SlotRows: FC<{ side: Side; slots: MissionSlot[] }> = ({ side, slots }) => (
   <div className="grid gap-1.5 px-2.5 pb-2.5">
     {groupByPlatoon(slots).map((group, groupIndex) => (
-      <ul key={`${group.key}-${groupIndex}`} className={GROUP_CLASS_NAME}>
+      <ul
+        key={`${group.key}-${groupIndex}`}
+        className={cn(GROUP_CLASS_NAME, 'grid grid-cols-[fit-content(7.5rem)_minmax(0,1fr)_auto] gap-x-2.5')}>
         {group.slots.map((slot, index) => {
           const name = formatSlotName(slot.name) || '—';
           const count = getSlotCount(slot.count);
@@ -119,8 +121,10 @@ const SlotRows: FC<{ side: Side; slots: MissionSlot[] }> = ({ side, slots }) => 
             <li
               key={`${slot.callsign}-${index}`}
               title={`${slot.callsign}: ${name}, ${count} ${formatSlotsWord(count)}`}
-              className="grid grid-cols-[3.875rem_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-2 leading-tight hover:bg-white/4">
-              <span className={cn('text-sm whitespace-nowrap', getSideTheme(side.type).text)}>{slot.callsign}</span>
+              className="col-span-full grid grid-cols-subgrid items-center px-3 py-2 leading-tight hover:bg-white/4">
+              <span className={cn('min-w-15.5 text-sm wrap-break-word', getSideTheme(side.type).text)}>
+                {slot.callsign}
+              </span>
               <span className="wrap-anywhere">{name}</span>
               <b className="text-right text-lg font-extrabold tabular-nums">{count}</b>
             </li>
