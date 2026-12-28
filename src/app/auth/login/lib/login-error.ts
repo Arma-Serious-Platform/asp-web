@@ -27,14 +27,16 @@ const TWO_FACTOR_EXPIRED_NOTICE: AuthNotice = {
   isWarning: true,
 };
 
+const TOO_MANY_CODES_MESSAGE = 'Too many failed verification attempts. Try again later.';
+
 const TWO_FACTOR_NOTICES: Record<string, AuthNotice> = {
   'Invalid authentication code': {
     title: 'Невірний код',
     text: 'Перевірте його та спробуйте ще раз. Код у застосунку змінюється кожні 30 секунд.',
   },
-  'Too many failed verification attempts. Try again later.': {
+  [TOO_MANY_CODES_MESSAGE]: {
     title: 'Забагато невірних кодів',
-    text: `Зачекайте ${LOGIN_LIMIT_WAIT} і спробуйте знову.`,
+    text: `Зачекайте ${LOGIN_LIMIT_WAIT} і увійдіть ще раз.`,
   },
 };
 
@@ -55,7 +57,8 @@ export const getLoginNotice = (error: unknown): AuthNotice | null => {
 /** `isRestart`: код уже не прийметься, треба почати вхід з пароля. */
 export const getTwoFactorNotice = (error: unknown): { notice: AuthNotice; isRestart: boolean } => {
   const codeNotice = getKnownNotice(TWO_FACTOR_NOTICES, error);
-  if (codeNotice) return { notice: codeNotice, isRestart: false };
+  // Чекати довше, ніж живе токен входу, тож після забагатьох кодів починаємо з пароля.
+  if (codeNotice) return { notice: codeNotice, isRestart: getApiMessage(error) === TOO_MANY_CODES_MESSAGE };
 
   const loginNotice = getLoginNotice(error);
   if (isPermanentBan(error) && loginNotice) return { notice: loginNotice, isRestart: true };
