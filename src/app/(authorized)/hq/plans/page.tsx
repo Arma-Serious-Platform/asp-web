@@ -1,12 +1,4 @@
-'use client';
-
-import { Layout } from '@/widgets/layout';
-import { HqPlans } from '@/app/(authorized)/hq/plans/ui/hq-plans';
-
+/** Без id у посиланні штаб відкриває найближчу гру. Уміст сторінки — у layout.tsx. */
 export default function HqPlansPage() {
-  return (
-    <Layout>
-      <HqPlans />
-    </Layout>
-  );
+  return null;
 }

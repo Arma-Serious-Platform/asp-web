@@ -1,281 +1,258 @@
 'use client';
 
 import { observer } from 'mobx-react-lite';
-import classNames from 'classnames';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useSearchParams } from 'next/navigation';
+import { FC, KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { session } from '@/entities/session/session.state';
+import { getRotationTheme } from '@/entities/side/rotation-theme';
 import { UserModel } from '@/entities/user/user.model';
-import { DeleteMissionCommentModal } from '@/app/missions/[id]/ui/delete-comment';
-import { DeleteMissionCommentState } from '@/app/missions/[id]/state/delete-comment.state';
 import { ROUTES } from '@/shared/config/routes';
-import { env } from '@/shared/config/env';
-import { HeadquartersComment, HeadquartersGamePlan, HeadquartersSlot, SideType, UserRole } from '@/shared/sdk/types';
+import { UserRole } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
+import {
+  CARD_CLASS_NAME,
+  EMPTY_BLOCK_CLASS_NAME,
+  HEADING_CLASS_NAME,
+  SEGMENT_CLASS_NAME,
+  SEGMENT_GROUP_CLASS_NAME,
+  SEGMENT_HEIGHT_CLASS_NAME,
+} from '@/shared/ui/design-system';
+import { cn } from '@/shared/utils/cn';
 
-import { PlanGameDetailsSection } from './plan-game-details-section';
-import { PlanManagementSections } from './plan-management-sections';
-import { PlansSidebar } from './plans-sidebar';
 import { HqPlansState } from '../state/hq-plans.state';
+import { PlanCommentsState } from '../state/plan-comments.state';
+import { countSeats, countTakenSeats, HqPlan, isPastPlan } from '../state/plan-helpers';
+import { usePlansSocket } from '../state/use-plans-socket';
+import { PastPlans } from './past-plans';
+import { PlanCommand } from './plan-command';
+import { PlanComments } from './plan-comments';
+import { PlanHeader } from './plan-header';
+import { PlanMission } from './plan-mission';
+import { PlanSlots } from './plan-slots';
+import { PlanTiles } from './plan-tiles';
+import { ProgressBar } from './progress-bar';
 
-type HqPlansProps = {
-  activePlanId?: string;
+const HQ_ADMIN_ROLES: UserRole[] = [UserRole.OWNER, UserRole.SERVER_ADMIN, UserRole.UVK];
+const PANEL_ID = 'hq-plan-panel';
+
+type PlanTab = 'slots' | 'comments' | 'mission';
+
+const TABS: { value: PlanTab; label: string }[] = [
+  { value: 'slots', label: 'Розподіл' },
+  { value: 'comments', label: 'Обговорення' },
+  { value: 'mission', label: 'Про місію' },
+];
+
+const Message: FC<{ title: string; text: string; onRetry?: () => void }> = ({ title, text, onRetry }) => (
+  <div role={onRetry ? 'alert' : undefined} className={EMPTY_BLOCK_CLASS_NAME}>
+    <h2 className={HEADING_CLASS_NAME}>{title}</h2>
+    <p className="mt-1.5 text-zinc-300">{text}</p>
+    {onRetry && (
+      <Button type="button" size="md" className="mt-4" onClick={onRetry}>
+        Спробувати ще раз
+      </Button>
+    )}
+  </div>
+);
+
+const Skeleton: FC<{ blocks: string[] }> = ({ blocks }) => (
+  <div role="status" aria-label="Завантаження" className="grid gap-3.5">
+    {blocks.map((className, index) => (
+      <div key={index} className={cn(CARD_CLASS_NAME, 'animate-pulse', className)} />
+    ))}
+  </div>
+);
+
+type PlanContentProps = {
+  model: HqPlansState;
+  comments: PlanCommentsState;
+  plan: HqPlan;
+  tab: PlanTab;
+  onTabChange: (tab: PlanTab) => void;
 };
 
-export const HqPlans = observer(({ activePlanId }: HqPlansProps) => {
-  const router = useRouter();
-  const model = useMemo(() => new HqPlansState(), []);
-  const socketRef = useRef<Socket | null>(null);
-  const selectedPlanIdRef = useRef<string | undefined>(activePlanId);
-  const joinedPlanIdsRef = useRef<string[]>([]);
-  const deleteHqCommentModel = useMemo(() => new DeleteMissionCommentState(), []);
+const PlanContent: FC<PlanContentProps> = observer(({ model, comments, plan, tab, onTabChange }) => {
+  const user = session.user?.data;
+  const isCommander = Boolean(plan.gameCommanderId && plan.gameCommanderId === user?.id);
+  const taken = countTakenSeats(plan.slots);
+  const total = countSeats(plan.slots);
 
-  useEffect(() => {
-    selectedPlanIdRef.current = activePlanId;
-  }, [activePlanId]);
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (next === undefined) return;
 
-  const currentUser = session.user?.data;
-  const hasAccess = Boolean(
-    currentUser?.squad &&
-    (currentUser.squad.side?.type === SideType.BLUE || currentUser.squad.side?.type === SideType.RED),
-  );
-  const currentSide = currentUser?.squad?.side?.type;
-  const currentSquad = currentUser?.squad;
-  const isHqAdmin = UserModel.hasAnyRole(currentUser?.roles, [UserRole.OWNER, UserRole.SERVER_ADMIN, UserRole.UVK]);
-
-  const selectedPlan = model.selectedPlan?.id === activePlanId ? model.selectedPlan : null;
-  const selectedCommander = selectedPlan?.gameCommander ?? null;
-  const isCommander = Boolean(currentUser?.id && selectedPlan?.gameCommanderId === currentUser.id);
-  const canManageHqSquad = Boolean(
-    session.canAccessHeadquarters && currentUser?.squad && selectedPlan?.side?.type === currentSide,
-  );
-  const isInHqSquad = Boolean(currentUser?.squad?.id && selectedPlan?.hqSquadId === currentUser.squad.id);
-  const canUnassignHqSquad = Boolean(isHqAdmin || (selectedPlan?.hqSquadId && isInHqSquad && canManageHqSquad));
-  const canEditCommanderFields = isCommander;
-  const selectedGame = selectedPlan?.game;
-
-  useEffect(() => {
-    if (!hasAccess) {
-      router.replace(ROUTES.home);
-    }
-  }, [hasAccess, router]);
-
-  useEffect(() => {
-    if (!hasAccess) {
-      return;
-    }
-
-    void model.load(currentSide).then(() => {
-      model.ensureArchivePlanVisible(activePlanId);
-    });
-  }, [activePlanId, currentSide, hasAccess, model]);
-
-  useEffect(() => {
-    if (!hasAccess) {
-      return;
-    }
-
-    void model.loadPlan(activePlanId);
-  }, [activePlanId, hasAccess, model]);
-
-  useEffect(() => {
-    model.resetPlanDrafts();
-  }, [activePlanId, model]);
-
-  useEffect(() => {
-    model.ensureArchivePlanVisible(activePlanId);
-  }, [activePlanId, model]);
-
-  useEffect(
-    () => () => {
-      model.clearWantedSlotOverrideTimeouts();
-    },
-    [model],
-  );
-
-  useEffect(() => {
-    if (!activePlanId) {
-      model.comments = [];
-      return;
-    }
-
-    void model.loadComments(activePlanId);
-  }, [activePlanId, model]);
-
-  useEffect(() => {
-    if (!hasAccess || !session.isAuthorized) {
-      return;
-    }
-
-    const apiBaseUrl = env.apiUrl?.replace(/\/api\/?$/, '');
-    if (!apiBaseUrl) {
-      return;
-    }
-
-    const socket =
-      socketRef.current ??
-      io(`${apiBaseUrl}/headquarters`, {
-        withCredentials: true,
-        transports: ['websocket'],
-      });
-
-    socketRef.current = socket;
-
-    const handlePlanChanged = (payload: HeadquartersGamePlan) => {
-      if (!payload?.id) return;
-      model.replacePlan(payload);
-    };
-
-    const handleSlotUpdated = (payload: HeadquartersSlot) => {
-      if (!payload?.id) return;
-      model.replaceSlot(payload);
-    };
-
-    const handleCommentCreated = (payload: HeadquartersComment) => {
-      if (!payload?.id || payload.gamePlanId !== selectedPlanIdRef.current) return;
-      model.comments = model.comments.some(item => item.id === payload.id)
-        ? model.comments
-        : [...model.comments, payload];
-    };
-
-    const handleCommentUpdated = (payload: HeadquartersComment) => {
-      if (!payload?.id || payload.gamePlanId !== selectedPlanIdRef.current) return;
-      model.comments = model.comments.map(item => (item.id === payload.id ? payload : item));
-    };
-
-    const handleCommentDeleted = (payload: { id: string }) => {
-      if (!payload?.id) return;
-      model.comments = model.comments.filter(item => item.id !== payload.id);
-    };
-
-    socket.on('game_plan_updated', handlePlanChanged);
-    socket.on('commander_changed', handlePlanChanged);
-    socket.on('hq_squad_changed', handlePlanChanged);
-    socket.on('slot_updated', handleSlotUpdated);
-    socket.on('comment_created', handleCommentCreated);
-    socket.on('comment_updated', handleCommentUpdated);
-    socket.on('comment_deleted', handleCommentDeleted);
-
-    return () => {
-      socket.off('game_plan_updated', handlePlanChanged);
-      socket.off('commander_changed', handlePlanChanged);
-      socket.off('hq_squad_changed', handlePlanChanged);
-      socket.off('slot_updated', handleSlotUpdated);
-      socket.off('comment_created', handleCommentCreated);
-      socket.off('comment_updated', handleCommentUpdated);
-      socket.off('comment_deleted', handleCommentDeleted);
-    };
-  }, [hasAccess, model, session.isAuthorized]);
-
-  useEffect(() => {
-    const socket = socketRef.current;
-    if (!socket || !hasAccess || !session.isAuthorized) {
-      return;
-    }
-
-    const nextPlanIds = model.plans.map(plan => plan.id);
-    const previousPlanIds = joinedPlanIdsRef.current;
-
-    previousPlanIds
-      .filter(planId => !nextPlanIds.includes(planId))
-      .forEach(planId => {
-        socket.emit('leave_game_plan', { gamePlanId: planId });
-      });
-
-    const joinPlans = () => {
-      nextPlanIds.forEach(gamePlanId => {
-        socket.emit('join_game_plan', { gamePlanId }, (response?: { success?: boolean; error?: string }) => {
-          if (response?.error) {
-            console.error(`Failed to join headquarters game plan room ${gamePlanId}:`, response.error);
-          }
-        });
-      });
-    };
-
-    socket.on('connect', joinPlans);
-    if (socket.connected) {
-      joinPlans();
-    }
-
-    joinedPlanIdsRef.current = nextPlanIds;
-
-    return () => {
-      socket.off('connect', joinPlans);
-      nextPlanIds.forEach(gamePlanId => {
-        socket.emit('leave_game_plan', { gamePlanId });
-      });
-      joinedPlanIdsRef.current = [];
-    };
-  }, [hasAccess, model.plans]);
-
-  useEffect(() => {
-    return () => {
-      socketRef.current?.disconnect();
-      socketRef.current = null;
-    };
-  }, []);
-
-  if (!hasAccess) {
-    return null;
-  }
+    event.preventDefault();
+    const nextIndex = (next + TABS.length) % TABS.length;
+    onTabChange(TABS[nextIndex].value);
+    (event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined)?.focus();
+  };
 
   return (
-    <div className="container mx-auto my-6 flex flex-col gap-4 px-4">
-      <DeleteMissionCommentModal
-        model={deleteHqCommentModel}
-        onConfirm={commentId => model.confirmDeleteHeadquartersComment(commentId)}
-      />
+    <>
+      <PlanHeader plan={plan} />
+      <PlanCommand model={model} plan={plan} isAdmin={UserModel.hasAnyRole(user?.roles, HQ_ADMIN_ROLES)} />
 
-      <div className="flex items-center gap-2 border-b border-white/10 pb-2">
-        <h1 className="mr-4 text-lg font-semibold text-zinc-100">Штаб</h1>
-        <Link href="/hq/plans">
-          <Button size="sm">Плани</Button>
-        </Link>
+      <div className="mt-4.5 flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <div role="tablist" aria-label="Розділи плану" className={cn(SEGMENT_GROUP_CLASS_NAME, 'max-sm:w-full')}>
+          {TABS.map(({ value, label }, index) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              id={`${PANEL_ID}-${value}`}
+              aria-controls={PANEL_ID}
+              aria-selected={tab === value}
+              tabIndex={tab === value ? 0 : -1}
+              onClick={() => onTabChange(value)}
+              onKeyDown={event => handleTabKeyDown(event, index)}
+              className={cn(
+                SEGMENT_CLASS_NAME,
+                SEGMENT_HEIGHT_CLASS_NAME,
+                'grow px-2 whitespace-nowrap aria-selected:bg-white/16 aria-selected:text-white sm:px-3.5',
+              )}>
+              {label}
+              {value === 'comments' && comments.items.length > 0 && (
+                <span className="ml-1.25 text-zinc-400 tabular-nums">{comments.items.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        <p className="flex items-center gap-3 text-zinc-300 max-sm:w-full sm:ml-auto">
+          <span className="whitespace-nowrap">
+            Роздано <b className="text-xl leading-none text-white tabular-nums">{taken}</b> з {total} місць
+          </span>
+          <ProgressBar value={taken} total={total} className="w-37.5 max-sm:flex-1" />
+        </p>
       </div>
 
-      <div className="flex flex-col gap-3">
-        <div
-          className={classNames(
-            'grid grid-cols-1 gap-3 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]',
-            !selectedPlan && 'lg:h-[calc(100vh-17rem)] lg:grid-rows-[minmax(0,1fr)]',
-          )}>
-          <PlansSidebar model={model} activePlanId={activePlanId} />
+      <div role="tabpanel" id={PANEL_ID} aria-labelledby={`${PANEL_ID}-${tab}`}>
+        {tab === 'slots' && user?.squad && (
+          <PlanSlots key={plan.id} model={model} plan={plan} squad={user.squad} isCommander={isCommander} />
+        )}
+        {tab === 'comments' && <PlanComments model={comments} planId={plan.id} />}
+        {tab === 'mission' && <PlanMission model={model} plan={plan} />}
+      </div>
+    </>
+  );
+});
 
-          <section className="rounded-lg border border-white/10 bg-black/40 p-4">
-            {!selectedPlan ? (
-              <div className="flex h-full items-center justify-center py-10 text-center text-lg font-bold text-zinc-300">
-                {activePlanId ? 'Завантаження плану…' : 'Оберіть план'}
-              </div>
-            ) : (
-              <PlanGameDetailsSection selectedGame={selectedGame} />
-            )}
-          </section>
-        </div>
+/** Штаб: найближчі ігри, план обраної гри та архів. Без `planId` відкрито найближчу гру. */
+export const HqPlans: FC<{ planId?: string }> = observer(({ planId }) => {
+  const [model] = useState(() => new HqPlansState());
+  const [comments] = useState(() => new PlanCommentsState());
+  const linkedTab = useSearchParams().get('tab');
+  const [tab, setTab] = useState<PlanTab>('slots');
+  const planRef = useRef<HTMLDivElement>(null);
+  const previousIdRef = useRef<string | undefined>(undefined);
 
-        {selectedPlan && (
-          <section className="rounded-lg border border-white/10 bg-black/40 p-4">
-            <PlanManagementSections
-              model={model}
-              selectedPlan={selectedPlan}
-              selectedGame={selectedGame}
-              selectedCommander={selectedCommander}
-              currentSquad={currentSquad}
-              currentUserId={currentUser?.id}
-              isHqAdmin={isHqAdmin}
-              canManageHqSquad={canManageHqSquad}
-              isInHqSquad={isInHqSquad}
-              canUnassignHqSquad={canUnassignHqSquad}
-              isCommander={isCommander}
-              canEditCommanderFields={canEditCommanderFields}
-              currentSide={currentSide}
-              deleteHqCommentModel={deleteHqCommentModel}
-            />
-          </section>
+  const side = session.user?.data.squad?.side;
+  const { status, upcomingDays } = model;
+  const activeId = planId ?? model.nearestPlanId;
+  const plan = activeId ? model.details[activeId] : undefined;
+  const isReady = status === 'ready';
+  const isPast = Boolean(activeId) && !upcomingDays.some(({ plans }) => plans.some(({ id }) => id === activeId));
+
+  usePlansSocket(model, comments);
+
+  useEffect(() => {
+    if (side?.type) void model.load(side.type);
+  }, [model, side?.type]);
+
+  useEffect(() => {
+    // Сповіщення про новий коментар веде одразу до обговорення.
+    if (linkedTab === 'comments') setTab('comments');
+  }, [linkedTab, planId]);
+
+  useEffect(() => {
+    if (!isReady || !activeId) return;
+
+    model.openPlan(activeId);
+    void comments.load(activeId);
+  }, [activeId, comments, isReady, model]);
+
+  useEffect(() => {
+    if (!isReady) return;
+
+    // Архів стоїть унизу сторінки, тож до обраного в ньому плану прокручуємо.
+    if (previousIdRef.current && previousIdRef.current !== activeId && isPast) {
+      planRef.current?.scrollIntoView({ block: 'start' });
+      planRef.current?.focus({ preventScroll: true });
+    }
+    previousIdRef.current = activeId;
+  }, [activeId, isPast, isReady]);
+
+  return (
+    <>
+      <div className="mb-4.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <h1 className="text-[2.125rem] leading-[1.05] font-extrabold tracking-tight sm:text-[2.75rem]">Штаб</h1>
+        {side && (
+          <span className={cn('rounded-[7px] px-2.5 py-0.75 font-semibold', getRotationTheme(side.type).badge)}>
+            {side.name}
+          </span>
         )}
       </div>
-    </div>
+
+      {status === 'loading' && <Skeleton blocks={['h-38', 'h-50', 'h-105']} />}
+
+      {status === 'error' && (
+        <Message
+          title="Не вдалося завантажити плани"
+          text="Перевірте з’єднання та спробуйте ще раз."
+          onRetry={() => side?.type && void model.load(side.type)}
+        />
+      )}
+
+      {isReady && (
+        <>
+          {upcomingDays.length > 0 ? (
+            <PlanTiles model={model} activeId={activeId} />
+          ) : model.pastWeeks.length > 0 ? (
+            !activeId && (
+              <Message
+                title="Наступні ігри ще не анонсовано"
+                text="Плани з’являться тут разом з анонсом. Поки можна переглянути минулі."
+              />
+            )
+          ) : (
+            <Message title="Планів ще немає" text="План з’явиться тут, щойно опублікують анонс ігор." />
+          )}
+
+          {activeId && (
+            <div
+              ref={planRef}
+              tabIndex={-1}
+              className={cn('scroll-mt-28 outline-none', upcomingDays.length > 0 && 'mt-3.5')}>
+              {isPast && plan && isPastPlan(plan) && (
+                <div className="mb-3.5 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-white/10 py-1.5 pr-2 pl-4">
+                  <b>Минула гра</b>
+                  {upcomingDays.length > 0 && (
+                    <Button asChild size="md" variant="soft" className="px-3">
+                      <Link href={ROUTES.hq.plans} scroll={false}>
+                        До найближчих ігор
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              )}
+              {plan ? (
+                <PlanContent model={model} comments={comments} plan={plan} tab={tab} onTabChange={setTab} />
+              ) : model.failedPlanId === activeId ? (
+                <Message
+                  title="Не вдалося завантажити план"
+                  text="Можливо, його вже немає або він належить іншій стороні."
+                  onRetry={() => void model.loadPlan(activeId)}
+                />
+              ) : (
+                <Skeleton blocks={['h-50', 'h-105']} />
+              )}
+            </div>
+          )}
+
+          <PastPlans model={model} activeId={activeId} />
+        </>
+      )}
+    </>
   );
 });

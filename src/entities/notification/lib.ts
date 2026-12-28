@@ -46,7 +46,7 @@ export const getNotificationHref = (notification: Notification): string | null =
     case NotificationType.NEW_MISSION_COMMENT:
       return targetId ? ROUTES.missions.id(targetId) : ROUTES.missions.root;
     case NotificationType.NEW_PLAN_COMMENT:
-      return targetId ? ROUTES.hq.planById(targetId) : ROUTES.hq.plans;
+      return targetId ? `${ROUTES.hq.planById(targetId)}?tab=comments` : ROUTES.hq.plans;
     case NotificationType.SQUAD_INVITE:
     case NotificationType.SQUAD_JOIN_REQUEST:
       return `${ROUTES.user.profile}?tab=squad`;
