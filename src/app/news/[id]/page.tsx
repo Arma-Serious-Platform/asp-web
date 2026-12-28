@@ -33,9 +33,9 @@ const NewsDetailPage = observer(() => {
     <Layout>
       <div className="w-full py-8 md:py-12">
         <div className="container mx-auto px-4 max-w-3xl">
-          <Button variant="ghost" size="sm" className="mb-6" onClick={() => router.push(ROUTES.news)}>
+          <Button variant="ghost" size="sm" className="mb-6" onClick={() => router.push(ROUTES.weekends)}>
             <ArrowLeftIcon className="size-4" />
-            До анонсів та новин
+            До анонсів
           </Button>
 
           <View.Condition if={!isLoading} else={<div className="py-16 text-center text-zinc-400">Завантаження…</div>}>
