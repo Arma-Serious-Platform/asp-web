@@ -80,7 +80,7 @@ const Fields: FC<{ state: SignUpState }> = ({ state }) => {
         <div className="grid items-start gap-3.5 min-[560px]:grid-cols-2">
           <AuthField
             autoFocus
-            label="Нікнейм"
+            label="Позивний"
             hint="Такий самий нікнейм має бути у грі"
             autoComplete="nickname"
             spellCheck={false}
