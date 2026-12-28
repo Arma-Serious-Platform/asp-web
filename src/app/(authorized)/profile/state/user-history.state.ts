@@ -27,7 +27,8 @@ export class UserHistoryState {
     // Do not show the previous player's history while another one is loading.
     if (this.userId !== userId) this.events = [];
     this.userId = userId;
-    this.loader.start();
+    // Лічильник запущено ще до першого запиту, а застарілий запит його не зупиняє.
+    if (!this.loader.isLoading) this.loader.start();
 
     try {
       const { data } = await usersApi.findUserHistory(userId);

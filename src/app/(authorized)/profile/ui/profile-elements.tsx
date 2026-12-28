@@ -13,6 +13,9 @@ import {
   SOFT_BUTTON_CLASS_NAME,
 } from '@/shared/ui/design-system';
 
+/** Високе вікно: на низькому екрані прокручується, а не виходить за його межі. */
+export const TALL_DIALOG_CLASS_NAME = 'max-h-[calc(100dvh-2rem)] overflow-y-auto';
+
 export const PlayerAvatar: FC<{ src?: string | null; className?: string }> = ({ src, className }) => {
   const url = src || '/images/avatar.jpg';
 

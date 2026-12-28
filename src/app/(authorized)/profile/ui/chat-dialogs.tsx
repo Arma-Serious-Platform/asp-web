@@ -9,6 +9,8 @@ import { DialogLead } from '@/shared/ui/organisms/confirm-dialog';
 import { FormDialog } from '@/shared/ui/organisms/form-dialog';
 import { cn } from '@/shared/utils/cn';
 
+import { TALL_DIALOG_CLASS_NAME } from './profile-elements';
+
 type ChatDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -48,7 +50,7 @@ const CreateChatForm: typeof CreateChatDialog = ({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      className="max-w-130"
+      className={cn(TALL_DIALOG_CLASS_NAME, 'max-w-130')}
       title="Новий чат"
       submitLabel={!userIds.length ? 'Оберіть гравців' : existingChatUser ? 'Відкрити чат' : 'Створити чат'}
       disabled={!userIds.length}
@@ -105,7 +107,7 @@ const AddChatMembersForm: typeof AddChatMembersDialog = ({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      className="max-w-130"
+      className={cn(TALL_DIALOG_CLASS_NAME, 'max-w-130')}
       title="Додати учасників"
       submitLabel={userIds.length ? `Додати: ${userIds.length}` : 'Оберіть гравців'}
       disabled={!userIds.length}

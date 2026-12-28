@@ -11,6 +11,8 @@ import { InviteToSquadState, inviteToSquadState } from '../state/invite-to-squad
 import { SquadModel } from '@/entities/squad/squad.model';
 import { SquadRole } from '@/shared/sdk/api-model';
 import type { SquadInvitation, User } from '@/shared/sdk/types';
+import { cn } from '@/shared/utils/cn';
+import { TALL_DIALOG_CLASS_NAME } from './profile-elements';
 
 const InviteToSquadModal: FC<{
   model?: InviteToSquadState;
@@ -57,7 +59,7 @@ const InviteToSquadModal: FC<{
     <FormDialog
       open={model.visibility.isOpen}
       onOpenChange={model.visibility.switch}
-      className={user ? undefined : 'max-w-130'}
+      className={cn(TALL_DIALOG_CLASS_NAME, !user && 'max-w-130')}
       title="Запросити до загону"
       submitLabel={
         user ? 'Надіслати запрошення' : selectedUser ? `Запросити ${selectedUser.nickname}` : 'Оберіть гравця'

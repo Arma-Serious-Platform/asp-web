@@ -15,7 +15,7 @@ import { FormDialog } from '@/shared/ui/organisms/form-dialog';
 import { cn } from '@/shared/utils/cn';
 import { manageTwoFactorState, ManageTwoFactorState } from '../state/manage-two-factor.state';
 import { getDisableTwoFactorFieldErrors } from '@/shared/lib/two-factor-payload';
-import { SettingsRow } from './profile-elements';
+import { SettingsRow, TALL_DIALOG_CLASS_NAME } from './profile-elements';
 import { SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
 
 /** Секрет для ручного введення групами по чотири символи. */
@@ -198,7 +198,7 @@ const ManageTwoFactor: FC<{
         onOpenChange={open => {
           if (!open) handleCancelSetup();
         }}
-        className="max-w-130"
+        className={cn(TALL_DIALOG_CLASS_NAME, 'max-w-130')}
         title="Увімкнути 2FA"
         submitLabel="Увімкнути"
         disabled={enableCode.length !== 6}
