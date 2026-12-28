@@ -81,16 +81,19 @@ export const NewsHeader: FC<{ news: News }> = ({ news }) => {
       </div>
 
       {image && (
-        <div className="relative aspect-2/1 size-full bg-black max-md:order-first">
-          <Image
-            src={image}
-            alt=""
-            fill
-            loading="eager"
-            sizes="(min-width: 1536px) 670px, (min-width: 768px) 45vw, 100vw"
-            className="object-cover"
-            unoptimized={!image.startsWith('https')}
-          />
+        <div className="flex items-center bg-black max-md:order-first">
+          {/* Текст буває вищим за обкладинку: вона лишається 2:1, а не обрізається з боків. */}
+          <div className="relative aspect-2/1 w-full">
+            <Image
+              src={image}
+              alt=""
+              fill
+              loading="eager"
+              sizes="(min-width: 1536px) 670px, (min-width: 768px) 45vw, 100vw"
+              className="object-cover"
+              unoptimized={!image.startsWith('https')}
+            />
+          </div>
         </div>
       )}
     </header>
