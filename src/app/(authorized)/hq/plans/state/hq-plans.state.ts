@@ -39,7 +39,11 @@ const fetchPlan = async (planId: string): Promise<HqPlan> => {
 
 export class HqPlansState {
   constructor() {
-    makeAutoObservable<HqPlansState, 'pendingSlots' | 'slotQueue'>(this, { pendingSlots: false, slotQueue: false });
+    makeAutoObservable<HqPlansState, 'pendingSlots' | 'savedSlots' | 'slotQueue'>(this, {
+      pendingSlots: false,
+      savedSlots: false,
+      slotQueue: false,
+    });
   }
 
   status: 'loading' | 'ready' | 'error' = 'loading';
@@ -58,6 +62,8 @@ export class HqPlansState {
   private slotQueue: Promise<unknown> = Promise.resolve();
   /** Скільки змін кожного слота ще чекає на відповідь. */
   private pendingSlots = new Map<string, number>();
+  /** Слоти в тому вигляді, в якому їх востаннє зберіг сервер. */
+  private savedSlots = new Map<string, HeadquartersSlot>();
 
   get upcomingDays() {
     return groupByDay(this.list.filter(plan => !isPastPlan(plan)));
@@ -194,6 +200,7 @@ export class HqPlansState {
     request: SlotRequest,
     errorMessage: string,
   ): Promise<boolean> => {
+    if (!this.pendingSlots.has(slot.id)) this.savedSlots.set(slot.id, slot);
     this.replaceSlot({ ...slot, ...patch });
     this.pendingSlots.set(slot.id, (this.pendingSlots.get(slot.id) ?? 0) + 1);
 
@@ -210,12 +217,16 @@ export class HqPlansState {
     try {
       const { data } = await response;
       finish();
+      this.savedSlots.set(slot.id, data);
       this.receiveSlot(data);
       return true;
     } catch (error) {
       finish();
       console.error(error);
       toast.error(errorMessage);
+      // Без зв'язку план не перезавантажиться, тож незбережене прибираємо одразу.
+      const saved = this.savedSlots.get(slot.id);
+      if (saved) this.receiveSlot(saved);
       void this.loadPlan(planId);
       return false;
     }

@@ -131,7 +131,10 @@ const PlanContent: FC<PlanContentProps> = observer(({ model, comments, plan, tab
         {tab === 'slots' && user?.squad && (
           <PlanSlots key={plan.id} model={model} plan={plan} squad={user.squad} isCommander={isCommander} />
         )}
-        {tab === 'comments' && <PlanComments model={comments} planId={plan.id} />}
+        {/* Не прибираємо зі сторінки, щоб ненадісланий коментар не зник під час переходу між вкладками. */}
+        <div hidden={tab !== 'comments'}>
+          <PlanComments model={comments} planId={plan.id} />
+        </div>
         {tab === 'mission' && <PlanMission model={model} plan={plan} />}
       </div>
     </>
