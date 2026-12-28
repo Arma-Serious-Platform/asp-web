@@ -1,13 +1,17 @@
 import * as React from 'react';
+
+import { Field, FIELD_BOX_CLASS_NAME } from '@/shared/ui/atoms/field';
 import { cn } from '@/shared/utils/cn';
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   error?: string;
-  label?: string;
+  label?: React.ReactNode;
 }
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, value: propValue, onChange, error, label, rows = 4, ...props }, ref) => {
+  ({ className, value: propValue, onChange, error, label, id, rows = 4, ...props }, ref) => {
+    const generatedId = React.useId();
+    const textareaId = id ?? generatedId;
     const [value, setValue] = React.useState(propValue || '');
 
     const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -20,44 +24,20 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       setValue(propValue || '');
     }, [propValue]);
 
-    const [isFocused, setIsFocused] = React.useState(props.autoFocus || false);
-
     return (
-      <div className="relative w-full">
-        {label && (
-          <label
-            className={cn(
-              'absolute left-2 top-0 -translate-y-1/2 rounded-md border border-white/10 bg-neutral-800 px-2 text-xs font-medium text-zinc-100 shadow-sm',
-            )}>
-            {label}
-          </label>
-        )}
+      <Field label={label} error={error} id={textareaId}>
         <textarea
           ref={ref}
+          id={textareaId}
           value={value}
           onChange={handleChange}
-          onFocus={e => {
-            setIsFocused(true);
-            props.onFocus?.(e);
-          }}
-          onBlur={e => {
-            setIsFocused(false);
-            props.onBlur?.(e);
-          }}
           rows={rows}
-          className={cn(
-            'flex w-full rounded-md border border-neutral-700 bg-black/70 px-2 py-2 text-sm text-zinc-100 shadow-sm transition-colors placeholder:text-zinc-500 focus-visible:border-lime-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-500/40 disabled:cursor-not-allowed disabled:opacity-45 resize-y',
-            className,
-          )}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${textareaId}-error` : undefined}
+          className={cn(FIELD_BOX_CLASS_NAME, 'block resize-y px-3.5 py-2.5 leading-normal', className)}
           {...props}
         />
-
-        {error && (
-          <p className="absolute -translate-y-1/2 top-0 right-2 text-destructive bg-red-950 text-xs text-right px-2 rounded-lg">
-            {error}
-          </p>
-        )}
-      </div>
+      </Field>
     );
   },
 );

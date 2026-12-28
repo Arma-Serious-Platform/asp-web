@@ -1,13 +1,12 @@
 import { ColumnDef } from '@tanstack/react-table';
-import { EditIcon, MoreHorizontalIcon, SendIcon, TrashIcon } from 'lucide-react';
+import { EditIcon, SendIcon, TrashIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 
 import { BOT_NOTIFICATION_TYPE_LABELS } from '@/entities/bot-notification';
 import { session } from '@/entities/session/session.state';
 import { BotNotification } from '@/shared/sdk/bot-notifications/bot-notifications.schemas';
 import { State } from '@/shared/sdk/api-model';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { botsPageState } from './state/bots-page.state';
 
 export const columns: ColumnDef<BotNotification>[] = [
@@ -19,9 +18,7 @@ export const columns: ColumnDef<BotNotification>[] = [
   {
     accessorKey: 'type',
     header: () => <div>Тип</div>,
-    cell: ({ row }) => (
-      <div className="text-sm text-zinc-300">{BOT_NOTIFICATION_TYPE_LABELS[row.original.type]}</div>
-    ),
+    cell: ({ row }) => <div className="text-sm text-zinc-300">{BOT_NOTIFICATION_TYPE_LABELS[row.original.type]}</div>,
   },
   {
     accessorKey: 'status',
@@ -65,44 +62,26 @@ export const columns: ColumnDef<BotNotification>[] = [
       }
 
       return (
-        <Popover
-          className="flex w-fit flex-col gap-2"
-          trigger={
-            <Button size="icon" variant="secondary">
-              <MoreHorizontalIcon className="size-4" />
-            </Button>
-          }>
+        <RowMenu title={`Дії: ${row.original.name}`}>
           {canSend && (
-            <Button
-              size="sm"
-              variant="secondary"
-              align="left"
-              onClick={() => botsPageState.manage.modal.open({ bot, mode: 'send' })}>
-              <SendIcon className="size-4 text-lime-400" />
+            <MenuItem icon={<SendIcon />} onSelect={() => botsPageState.manage.modal.open({ bot, mode: 'send' })}>
               Створити повідомлення
-            </Button>
+            </MenuItem>
           )}
           {canManage && (
             <>
-              <Button
-                size="sm"
-                variant="secondary"
-                align="left"
-                onClick={() => botsPageState.manage.modal.open({ bot, mode: 'manage' })}>
-                <EditIcon className="size-4 text-yellow-500" />
+              <MenuItem icon={<EditIcon />} onSelect={() => botsPageState.manage.modal.open({ bot, mode: 'manage' })}>
                 Редагувати
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                align="left"
-                onClick={() => botsPageState.manage.modal.open({ bot, mode: 'delete' })}>
-                <TrashIcon className="size-4 text-red-500" />
+              </MenuItem>
+              <MenuItem
+                icon={<TrashIcon />}
+                danger
+                onSelect={() => botsPageState.manage.modal.open({ bot, mode: 'delete' })}>
                 Видалити
-              </Button>
+              </MenuItem>
             </>
           )}
-        </Popover>
+        </RowMenu>
       );
     }),
   },

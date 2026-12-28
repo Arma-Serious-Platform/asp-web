@@ -2,12 +2,12 @@
 
 import { FC } from 'react';
 import { observer } from 'mobx-react-lite';
-import { LoaderIcon } from 'lucide-react';
 
 import { State } from '@/shared/sdk/types';
-import { Button } from '@/shared/ui/atoms/button';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { plural } from '@/shared/utils/plural';
 import { ChangeMissionStateState } from '../state/change-mission-state.state';
+import { MissionSubject } from './mission-subject';
 
 type ChangeMissionStateModalProps = {
   state: ChangeMissionStateState;
@@ -19,53 +19,34 @@ export const ChangeMissionStateModal: FC<ChangeMissionStateModalProps> = observe
   ({ state: stateProp, model, onSuccess }) => {
     const state = stateProp ?? model!;
     const payload = state.visibility.payload;
-  const isArchiveAction = payload?.state === State.ARCHIVED;
 
-  return (
-    <Dialog open={state.visibility.isOpen} onOpenChange={state.visibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isArchiveAction ? 'Архівувати місію?' : 'Розархівувати місію?'}</DialogTitle>
-        </DialogHeader>
+    if (!payload) return null;
 
-        {payload && (
-          <p className="text-sm text-zinc-400">
-            {isArchiveAction ? (
-              <>
-                Місія «<span className="font-medium text-zinc-200">{payload.mission.name}</span>» буде архівована.
-                Після цього створення та редагування її версій буде недоступним.
-              </>
-            ) : (
-              <>
-                Місія «<span className="font-medium text-zinc-200">{payload.mission.name}</span>» буде повернена в
-                активний стан. Після цього версії знову можна буде створювати та редагувати.
-              </>
-            )}
-          </p>
-        )}
+    const { mission } = payload;
+    const isArchiveAction = payload.state === State.ARCHIVED;
+    const versionsCount = mission.missionVersions?.length ?? 0;
 
-        <div className="mt-4 flex justify-between gap-2">
-          <Button variant="outline" disabled={state.loader.isLoading} onClick={() => state.visibility.close()}>
-            Скасувати
-          </Button>
-          <Button
-            variant={isArchiveAction ? 'destructive' : 'default'}
-            disabled={state.loader.isLoading || !payload}
-            onClick={() => state.changeState(onSuccess)}>
-            {state.loader.isLoading ? (
-              <>
-                <LoaderIcon className="size-4 animate-spin" />
-                Збереження...
-              </>
-            ) : isArchiveAction ? (
-              'Архівувати'
-            ) : (
-              'Розархівувати'
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-});
+    return (
+      <ConfirmDialog
+        open={state.visibility.isOpen}
+        onOpenChange={state.visibility.switch}
+        title={isArchiveAction ? 'Архівувати місію?' : 'Повернути з архіву?'}
+        confirmLabel={isArchiveAction ? 'Архівувати' : 'Повернути'}
+        danger={isArchiveAction}
+        isLoading={state.loader.isLoading}
+        onConfirm={() => state.changeState(onSuccess)}>
+        <MissionSubject mission={mission}>
+          {!isArchiveAction && 'В архіві'}
+          {isArchiveAction &&
+            versionsCount > 0 &&
+            `${versionsCount} ${plural(versionsCount, 'версія', 'версії', 'версій')}`}
+        </MissionSubject>
+        <DialogLead className="mt-3.5">
+          {isArchiveAction
+            ? 'Створювати та редагувати версії не можна буде, доки місію не повернуть з архіву.'
+            : 'Версії знову можна буде створювати та редагувати.'}
+        </DialogLead>
+      </ConfirmDialog>
+    );
+  },
+);

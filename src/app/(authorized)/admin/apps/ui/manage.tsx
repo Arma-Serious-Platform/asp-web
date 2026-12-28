@@ -1,22 +1,18 @@
 'use client';
 
-import { CheckIcon, LoaderIcon, TriangleAlertIcon } from 'lucide-react';
+import { FC, useEffect, useState } from 'react';
+import { TriangleAlertIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
-import { FC, useEffect, useId, useState } from 'react';
 
 import { SSO_SCOPES } from '@/entities/sso/scopes';
 import type { SsoAdminClient, SsoScope } from '@/shared/sdk/sso/sso.api';
 import { Button } from '@/shared/ui/atoms/button';
+import { CheckboxRow } from '@/shared/ui/atoms/checkbox';
+import { Optional } from '@/shared/ui/atoms/field';
 import { Input } from '@/shared/ui/atoms/input';
+import { SwitchRow } from '@/shared/ui/atoms/switch';
 import { Textarea } from '@/shared/ui/atoms/textarea';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/ui/organisms/dialog';
+import { ConfirmDialog, DialogLead, DialogNote } from '@/shared/ui/organisms/confirm-dialog';
 import {
   Drawer,
   DrawerBody,
@@ -25,6 +21,8 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/shared/ui/organisms/drawer';
+import { FormFooter } from '@/shared/ui/organisms/form-footer';
+import { CopyField } from '../../ui/copy-field';
 import { ManageAppState } from '../state/manage-app.state';
 
 const SCOPE_OPTIONS: { scope: SsoScope; label: string }[] = [
@@ -71,62 +69,6 @@ const fromApp = (app: SsoAdminClient): FormState => ({
   firstParty: app.firstParty,
   confidential: app.confidential,
 });
-
-const Hint: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="mt-1.5 text-xs text-zinc-400">{children}</p>
-);
-
-const CheckboxRow: FC<{
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  title: string;
-  hint?: string;
-}> = ({ checked, onChange, title, hint }) => {
-  const id = useId();
-
-  return (
-    <div className="flex items-start gap-2.5">
-      <input
-        id={id}
-        type="checkbox"
-        className="mt-0.5 size-4 shrink-0 accent-lime-700"
-        checked={checked}
-        onChange={event => onChange(event.target.checked)}
-      />
-      <label htmlFor={id} className="text-sm text-zinc-100">
-        {title}
-        {hint && <span className="block text-xs text-zinc-400">{hint}</span>}
-      </label>
-    </div>
-  );
-};
-
-const CopyField: FC<{ label: string; value: string; highlight?: boolean }> = ({ label, value, highlight }) => {
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs text-zinc-400">{label}</span>
-      <div className="flex gap-2">
-        <code
-          className={`min-w-0 grow rounded-md border bg-black/70 px-2.5 py-2 text-[13px] break-all text-zinc-100 ${
-            highlight ? 'border-lime-600' : 'border-neutral-700'
-          }`}>
-          {value}
-        </code>
-        <Button variant={highlight ? 'default' : 'secondary'} className="h-auto shrink-0" onClick={() => void copy()}>
-          {copied ? <CheckIcon className="size-4" /> : 'Копіювати'}
-        </Button>
-      </div>
-    </div>
-  );
-};
 
 /** А2: create or edit an app. */
 const AppFormDrawer: FC<{ state: ManageAppState; onSaved: () => void }> = observer(({ state, onSaved }) => {
@@ -176,88 +118,110 @@ const AppFormDrawer: FC<{ state: ManageAppState; onSaved: () => void }> = observ
 
   return (
     <Drawer open={isOpen} onOpenChange={open => !open && state.modal.close()}>
-      <DrawerContent>
-        <DrawerHeader>
-          <DrawerTitle>{isEdit ? `Редагувати «${app?.name}»` : 'Новий додаток'}</DrawerTitle>
-        </DrawerHeader>
-        <DrawerBody className="flex flex-col gap-5">
-          <div>
-            <Input label="Назва" value={form.name} onChange={event => set('name', event.target.value)} />
-            <Hint>Бачать користувачі на екрані дозволу.</Hint>
-          </div>
-
-          <div>
-            <Textarea
-              label="Адреси повернення (redirect URI)"
-              rows={2}
-              className="font-mono text-[13px]"
-              placeholder="https://app.example.com/callback"
-              value={form.redirectUris}
-              onChange={event => set('redirectUris', event.target.value)}
-            />
-            <Hint>По одній на рядок. Тільки https і точний збіг; http — лише для localhost.</Hint>
-          </div>
-
-          <Textarea
-            label="Адреси після виходу"
-            rows={1}
-            className="font-mono text-[13px]"
-            placeholder="https://app.example.com/"
-            value={form.postLogoutRedirectUris}
-            onChange={event => set('postLogoutRedirectUris', event.target.value)}
-          />
-
-          <div>
-            <Input
-              label="Back-channel logout URL"
-              className="font-mono text-[13px]"
-              placeholder="https://app.example.com/backchannel-logout"
-              value={form.backchannelLogoutUri}
-              onChange={event => set('backchannelLogoutUri', event.target.value)}
-            />
-            <Hint>Сюди VTG повідомляє, що користувача треба розлогінити: вихід, бан, відкликання доступу.</Hint>
-          </div>
-
-          <fieldset className="relative flex flex-col gap-2.5 rounded-md border border-neutral-700 px-3 pt-4 pb-3">
-            <legend className="absolute top-0 left-2 -translate-y-1/2 rounded-md border border-white/10 bg-neutral-800 px-2 text-xs font-medium text-zinc-100">
-              Доступи, які може запитати додаток
-            </legend>
-            {SCOPE_OPTIONS.map(({ scope, label }) => (
-              <CheckboxRow
-                key={scope}
-                title={label}
-                checked={form.allowedScopes.includes(scope)}
-                onChange={checked => toggleScope(scope, checked)}
+      <DrawerContent aria-describedby={undefined} className="max-w-170">
+        <form
+          noValidate
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={event => {
+            event.preventDefault();
+            if (canSubmit) void submit();
+          }}>
+          <DrawerHeader>
+            <DrawerTitle>{isEdit ? `Редагувати «${app?.name}»` : 'Новий додаток'}</DrawerTitle>
+          </DrawerHeader>
+          <DrawerBody>
+            <div>
+              <Input
+                autoComplete="off"
+                label="Назва"
+                value={form.name}
+                onChange={event => set('name', event.target.value)}
               />
-            ))}
-          </fieldset>
+              <DialogNote className="mt-1">Бачать користувачі на екрані дозволу.</DialogNote>
+            </div>
 
-          <div className="flex flex-col gap-3">
-            <CheckboxRow
+            <div>
+              <Textarea
+                label="Адреси повернення (redirect URI)"
+                rows={2}
+                placeholder="https://app.example.com/callback"
+                value={form.redirectUris}
+                onChange={event => set('redirectUris', event.target.value)}
+              />
+              <DialogNote className="mt-1">
+                По одній на рядок. Тільки https і точний збіг; http — лише для localhost.
+              </DialogNote>
+            </div>
+
+            <Textarea
+              label={
+                <>
+                  Адреси після виходу
+                  <Optional />
+                </>
+              }
+              rows={1}
+              placeholder="https://app.example.com/"
+              value={form.postLogoutRedirectUris}
+              onChange={event => set('postLogoutRedirectUris', event.target.value)}
+            />
+
+            <div>
+              <Input
+                autoComplete="off"
+                label={
+                  <>
+                    Back-channel logout URL
+                    <Optional />
+                  </>
+                }
+                placeholder="https://app.example.com/backchannel-logout"
+                value={form.backchannelLogoutUri}
+                onChange={event => set('backchannelLogoutUri', event.target.value)}
+              />
+              <DialogNote className="mt-1">
+                Сюди VTG повідомляє, що користувача треба розлогінити: вихід, бан, відкликання доступу.
+              </DialogNote>
+            </div>
+
+            <fieldset>
+              <legend className="mb-1 text-[0.9375rem] leading-tight font-semibold">
+                Доступи, які може запитати додаток
+              </legend>
+              <div className="grid gap-0.5 px-3 sm:grid-cols-2 sm:gap-x-8">
+                {SCOPE_OPTIONS.map(({ scope, label }) => (
+                  <CheckboxRow
+                    key={scope}
+                    checked={form.allowedScopes.includes(scope)}
+                    onChange={checked => toggleScope(scope, checked)}>
+                    {label}
+                  </CheckboxRow>
+                ))}
+              </div>
+            </fieldset>
+
+            <SwitchRow
               title="Офіційний додаток VTG"
               hint="Без екрана дозволу, вихід без підтвердження. Лише для наших власних сайтів."
               checked={form.firstParty}
               onChange={checked => set('firstParty', checked)}
             />
             {!isEdit && (
-              <CheckboxRow
+              <SwitchRow
                 title="Серверний додаток (із секретом)"
-                hint="Вимкніть для браузерних і мобільних додатків — вони входять лише з PKCE."
+                hint="Вимкніть для браузерних і мобільних додатків: вони входять лише з PKCE."
                 checked={form.confidential}
                 onChange={checked => set('confidential', checked)}
               />
             )}
-          </div>
-        </DrawerBody>
-        <DrawerFooter className="border-t border-white/10 pt-4">
-          <Button variant="outline" onClick={() => state.modal.close()} disabled={state.loader.isLoading}>
-            Скасувати
-          </Button>
-          <Button onClick={() => void submit()} disabled={state.loader.isLoading || !canSubmit}>
-            {state.loader.isLoading && <LoaderIcon className="size-4 animate-spin" />}
-            {isEdit ? 'Зберегти' : 'Створити'}
-          </Button>
-        </DrawerFooter>
+          </DrawerBody>
+          <FormFooter
+            submitLabel={isEdit ? 'Зберегти' : 'Створити'}
+            isLoading={state.loader.isLoading}
+            disabled={!canSubmit}
+            onCancel={state.modal.close}
+          />
+        </form>
       </DrawerContent>
     </Drawer>
   );
@@ -270,19 +234,17 @@ const IssuedDrawer: FC<{ state: ManageAppState }> = observer(({ state }) => {
 
   return (
     <Drawer open={isOpen} onOpenChange={open => !open && state.modal.close()}>
-      <DrawerContent>
+      <DrawerContent aria-describedby={undefined} className="max-w-150">
         <DrawerHeader>
           <DrawerTitle>
             Додаток «{issued?.name}» {issued?.clientSecret ? 'готовий' : 'створено'}
           </DrawerTitle>
         </DrawerHeader>
-        <DrawerBody className="flex flex-col gap-4.5">
+        <DrawerBody>
           {issued?.clientSecret && (
-            <div
-              role="status"
-              className="flex items-start gap-2.5 rounded-lg border border-amber-500/55 bg-amber-600/14 p-3">
-              <TriangleAlertIcon aria-hidden className="mt-px size-5 shrink-0 text-amber-400" />
-              <p className="text-[13px] leading-snug text-amber-200">
+            <div role="status" className="flex items-start gap-3 rounded-xl bg-amber-700/28 px-4 py-3 text-amber-200">
+              <TriangleAlertIcon aria-hidden className="mt-px size-5 shrink-0" />
+              <p className="leading-snug">
                 Секрет показується лише зараз. Скопіюйте його й передайте розробникам додатка захищеним каналом. Пізніше
                 можна лише згенерувати новий.
               </p>
@@ -292,18 +254,18 @@ const IssuedDrawer: FC<{ state: ManageAppState }> = observer(({ state }) => {
           {issued && <CopyField label="Client ID" value={issued.clientId} />}
           {issued?.clientSecret && <CopyField label="Client secret" value={issued.clientSecret} highlight />}
           {issued?.discoveryUrl && (
-            <CopyField
-              label="Discovery URL — усе інше бібліотека розробника візьме звідси"
-              value={issued.discoveryUrl}
-            />
+            <div>
+              <CopyField label="Discovery URL" value={issued.discoveryUrl} />
+              <DialogNote className="mt-1">Усе інше бібліотека розробника візьме звідси.</DialogNote>
+            </div>
           )}
 
-          <div className="rounded-lg border border-white/8 bg-white/4 p-3 text-[13px] leading-normal text-zinc-400">
-            <b className="text-zinc-200">Нагадайте розробникам:</b> вхід з PKCE; користувача впізнавати лише за{' '}
-            <code className="text-zinc-200">sub</code>; ролі й нікнейм брати з userinfo; обробляти back-channel logout.
-          </div>
+          <DialogNote>
+            <b className="font-semibold text-white">Нагадайте розробникам:</b> вхід з PKCE; користувача впізнавати лише
+            за <code className="text-white">sub</code>; ролі й нікнейм брати з userinfo; обробляти back-channel logout.
+          </DialogNote>
         </DrawerBody>
-        <DrawerFooter className="justify-end border-t border-white/10 pt-4">
+        <DrawerFooter>
           <Button onClick={() => state.modal.close()}>
             {issued?.clientSecret ? 'Готово, секрет збережено' : 'Готово'}
           </Button>
@@ -313,40 +275,28 @@ const IssuedDrawer: FC<{ state: ManageAppState }> = observer(({ state }) => {
   );
 });
 
-const ConfirmDialog: FC<{
+const AppConfirmDialog: FC<{
   state: ManageAppState;
   mode: 'rotate' | 'toggle' | 'delete';
   title: string;
   description: string;
   confirmLabel: string;
-  destructive?: boolean;
+  danger?: boolean;
   onConfirm: (app: SsoAdminClient) => void;
-}> = observer(({ state, mode, title, description, confirmLabel, destructive, onConfirm }) => {
+}> = observer(({ state, mode, title, description, confirmLabel, danger, onConfirm }) => {
   const app = state.modal.payload?.app;
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={state.modal.isOpen && state.modal.payload?.mode === mode}
-      onOpenChange={open => !open && state.modal.close()}>
-      <DialogContent showCloseButton>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex gap-2">
-          <Button variant="outline" onClick={() => state.modal.close()}>
-            Скасувати
-          </Button>
-          <Button
-            variant={destructive ? 'destructive' : 'default'}
-            disabled={state.loader.isLoading}
-            onClick={() => app && onConfirm(app)}>
-            {state.loader.isLoading && <LoaderIcon className="size-4 animate-spin" />}
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onOpenChange={open => !open && state.modal.close()}
+      title={title}
+      confirmLabel={confirmLabel}
+      danger={danger}
+      isLoading={state.loader.isLoading}
+      onConfirm={() => app && onConfirm(app)}>
+      <DialogLead>{description}</DialogLead>
+    </ConfirmDialog>
   );
 });
 
@@ -362,7 +312,7 @@ export const ManageAppModals: FC<{ state: ManageAppState; onChange: () => void }
       <AppFormDrawer state={state} onSaved={onChange} />
       <IssuedDrawer state={state} />
 
-      <ConfirmDialog
+      <AppConfirmDialog
         state={state}
         mode="rotate"
         title="Згенерувати новий секрет?"
@@ -371,7 +321,7 @@ export const ManageAppModals: FC<{ state: ManageAppState; onChange: () => void }
         onConfirm={target => void state.rotateSecret(target.id, onChange)}
       />
 
-      <ConfirmDialog
+      <AppConfirmDialog
         state={state}
         mode="toggle"
         title={app?.disabled ? `Увімкнути «${app?.name}»?` : `Вимкнути «${app?.name}»?`}
@@ -381,17 +331,17 @@ export const ManageAppModals: FC<{ state: ManageAppState; onChange: () => void }
             : 'Усіх користувачів одразу буде розлогінено з цього додатка, а нові входи через VTG припиняться, доки його не увімкнуть.'
         }
         confirmLabel={app?.disabled ? 'Увімкнути' : 'Вимкнути'}
-        destructive={!app?.disabled}
+        danger={!app?.disabled}
         onConfirm={target => void state.toggleDisabled(target, onChange)}
       />
 
-      <ConfirmDialog
+      <AppConfirmDialog
         state={state}
         mode="delete"
         title={`Видалити «${app?.name}»?`}
         description="Усіх користувачів буде розлогінено, збережені дозволи зникнуть, а client ID перестане існувати. Це не можна скасувати."
         confirmLabel="Видалити"
-        destructive
+        danger
         onConfirm={target => void state.delete(target.id, onChange)}
       />
     </>

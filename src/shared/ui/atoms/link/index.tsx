@@ -14,12 +14,15 @@ export const Link: FC<
     activeClassName?: string;
     isActive?: boolean;
     onClick?: MouseEventHandler<HTMLAnchorElement>;
+    /** "button": посилання має вигляд кнопки, тому колір тексту під курсором не міняється. */
+    'data-slot'?: 'button';
   }>
-> = ({ children, href, className, activeClassName, isActive, onClick }) => {
+> = ({ children, href, className, activeClassName, isActive, onClick, 'data-slot': dataSlot }) => {
   const pathname = usePathname();
 
   return (
     <NextLink
+      data-slot={dataSlot}
       href={href}
       className={cn(className, {
         'text-text-primary': isActive || pathname === href,

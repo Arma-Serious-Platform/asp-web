@@ -1,12 +1,11 @@
 import Image from 'next/image';
 import { ColumnDef } from '@tanstack/react-table';
 import dayjs from 'dayjs';
-import { EditIcon, MoreHorizontalIcon, TrashIcon } from 'lucide-react';
+import { EditIcon, TrashIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 
 import { Achievement } from '@/shared/sdk/types';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { achievementsPageState } from './state/achievements-page.state';
 
 export const columns: ColumnDef<Achievement>[] = [
@@ -42,9 +41,7 @@ export const columns: ColumnDef<Achievement>[] = [
   {
     accessorKey: 'description',
     header: () => <div>Опис</div>,
-    cell: ({ row }) => (
-      <div className="max-w-md truncate text-sm text-zinc-400">{row.original.description}</div>
-    ),
+    cell: ({ row }) => <div className="max-w-md truncate text-sm text-zinc-400">{row.original.description}</div>,
   },
   {
     accessorKey: 'createdAt',
@@ -59,40 +56,29 @@ export const columns: ColumnDef<Achievement>[] = [
     id: 'actions',
     header: () => <div>Дії</div>,
     cell: observer(({ row }) => (
-      <Popover
-        className="flex w-fit flex-col gap-2"
-        trigger={
-          <Button size="icon" variant="secondary">
-            <MoreHorizontalIcon className="size-4" />
-          </Button>
-        }>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+      <RowMenu title={`Дії: ${row.original.title}`}>
+        <MenuItem
+          icon={<EditIcon />}
+          onSelect={() =>
             achievementsPageState.manageAchievement.modal.open({
               achievement: row.original,
               mode: 'manage',
             })
           }>
-          <EditIcon className="size-4 text-yellow-500" />
           Редагувати
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+        </MenuItem>
+        <MenuItem
+          icon={<TrashIcon />}
+          danger
+          onSelect={() =>
             achievementsPageState.manageAchievement.modal.open({
               achievement: row.original,
               mode: 'delete',
             })
           }>
-          <TrashIcon className="size-4 text-red-500" />
           Видалити
-        </Button>
-      </Popover>
+        </MenuItem>
+      </RowMenu>
     )),
   },
 ];

@@ -1,10 +1,11 @@
 'use client';
 
 import { FC } from 'react';
+import dayjs from 'dayjs';
 import { observer } from 'mobx-react-lite';
-import { Button } from '@/shared/ui/atoms/button';
-import { LoaderIcon } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+
+import { getMessageText } from '@/entities/comment/lexical-message';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
 import { DeleteMissionCommentState } from '../state/delete-comment.state';
 
 type DeleteMissionCommentModalProps = {
@@ -15,9 +16,14 @@ type DeleteMissionCommentModalProps = {
 export const DeleteMissionCommentModal: FC<DeleteMissionCommentModalProps> = observer(({ model, onConfirm }) => {
   const comment = model.visibility.payload?.comment;
 
-  const handleDelete = async () => {
-    if (!comment) return;
+  if (!comment) return null;
 
+  const text = comment.message ? getMessageText(comment.message).trim() : '';
+  const byline = [comment.user?.nickname, comment.createdAt && dayjs(comment.createdAt).format('DD.MM.YYYY HH:mm')]
+    .filter(Boolean)
+    .join(', ');
+
+  const handleDelete = async () => {
     try {
       model.loader.start();
       await onConfirm(comment.id);
@@ -28,31 +34,21 @@ export const DeleteMissionCommentModal: FC<DeleteMissionCommentModalProps> = obs
   };
 
   return (
-    <Dialog open={model.visibility.isOpen} onOpenChange={model.visibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Видалити коментар?</DialogTitle>
-        </DialogHeader>
-
-        <p className="text-sm text-zinc-400">Ця дія незворотна. Коментар буде видалено назавжди.</p>
-
-        <div className="mt-4 flex justify-between">
-          <Button variant="outline" onClick={() => model.visibility.close()} disabled={model.loader.isLoading}>
-            Скасувати
-          </Button>
-          <Button variant="destructive" onClick={handleDelete} disabled={model.loader.isLoading}>
-            {model.loader.isLoading ? (
-              <>
-                <LoaderIcon className="size-4 animate-spin" />
-                Видалення...
-              </>
-            ) : (
-              'Видалити'
-            )}
-          </Button>
+    <ConfirmDialog
+      open={model.visibility.isOpen}
+      onOpenChange={model.visibility.switch}
+      title="Видалити коментар?"
+      confirmLabel="Видалити"
+      danger
+      isLoading={model.loader.isLoading}
+      onConfirm={handleDelete}>
+      {(byline || text) && (
+        <div className="mb-3.5 rounded-[14px] bg-black/35 px-4 py-3 wrap-anywhere">
+          <span className="block text-[0.9375rem] text-zinc-400">{byline}</span>
+          {text && <p className="line-clamp-4 text-[1.0625rem] leading-snug whitespace-pre-line">{text}</p>}
         </div>
-      </DialogContent>
-    </Dialog>
+      )}
+      <DialogLead>Цю дію не можна скасувати.</DialogLead>
+    </ConfirmDialog>
   );
 });

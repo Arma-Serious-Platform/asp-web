@@ -7,115 +7,90 @@ import { UpcomingGames } from '@/widgets/layout/header/ui/upcoming-games';
 import { MonobankJar, MonobankJarProgress, SupportProjectButton } from '@/widgets/layout/header/ui/monobank-jar';
 import { View } from '@/features/view';
 import { ROUTES } from '@/shared/config/routes';
-import { Button } from '@/shared/ui/atoms/button';
 import { Link } from '@/shared/ui/atoms/link';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/ui/organisms/dialog';
-import { Popover } from '@/shared/ui/moleculas/popover';
-import { Avatar } from '@/shared/ui/organisms/avatar';
-import NextLink from 'next/link';
+import { FOCUS_RING_CLASS_NAME } from '@/shared/ui/design-system';
 
-import classNames from 'classnames';
-import {
-  ChevronDownIcon,
-  LogOutIcon,
-  MapIcon,
-  MenuIcon,
-  ShieldUserIcon,
-  UserIcon,
-  UsersIcon,
-  XIcon,
-} from 'lucide-react';
+import { MenuIcon, XIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import Image from 'next/image';
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/shared/utils/cn';
-import { UserModel } from '@/entities/user/user.model';
 import { env } from '@/shared/config/env';
 import { Social } from '@/widgets/layout/ui/social-links';
 import { headerState } from './state/header.state';
-import { UserNicknameText } from '@/entities/user/ui/user-text';
+import { AccountMenu, MobileAccount } from './ui/account-menu';
 import { NotificationsBell } from '@/widgets/notifications';
 
 export type HeaderProps = {
   enableScrollVisibility?: boolean;
 };
 
-const getFirstAdminRoute = () => {
-  if (session.canManageUsers) return ROUTES.admin.users;
-  if (session.canManageWeekends) return ROUTES.admin.weekends;
-  if (session.canManageNews) return ROUTES.admin.news;
-  if (session.canManageIslands) return ROUTES.admin.islands;
-  if (session.canManageServers) return ROUTES.admin.servers;
-  if (session.canManageSquadsAndSides) return ROUTES.admin.squads;
-  if (session.canManageRules) return ROUTES.admin.rules;
-  if (session.canManageSpecializations) return ROUTES.admin.specializations;
-  if (session.canManageAchievements) return ROUTES.admin.achievements;
-  if (session.canManageApiKeys) return ROUTES.admin.apiKeys;
-  if (session.canManageSsoClients) return ROUTES.admin.apps;
-  if (session.canAccessBotNotifications) return ROUTES.admin.bots;
-
-  return ROUTES.home;
-};
-
 const PrimaryLinks: FC<{
   className?: string;
   activeClassName?: string;
-}> = observer(({ className, activeClassName }) => {
+  onClick?: () => void;
+}> = observer(({ className, activeClassName, onClick }) => {
+  const linkProps = { className, activeClassName, onClick, 'data-slot': 'button' } as const;
+
   return (
     <>
       {session.canAccessHeadquarters && (
-        <Link className={className} href={ROUTES.hq.plans}>
+        <Link {...linkProps} href={ROUTES.hq.plans}>
           Штаб
         </Link>
       )}
       {!session.canAccessHeadquarters && (
-        <Link className={className} activeClassName={activeClassName} href={ROUTES.home}>
+        <Link {...linkProps} href={ROUTES.home}>
           Грати
         </Link>
       )}
-      <Link className={className} activeClassName={activeClassName} href={ROUTES.rules}>
+      <Link {...linkProps} href={ROUTES.rules}>
         Правила
       </Link>
 
       {env.isLanding && (
         <Link
-          className={className}
-          activeClassName={activeClassName}
+          {...linkProps}
           href="https://docs.google.com/spreadsheets/d/1WAqlUvOtcD-SQr2ebIzxh0ZJgXq1_7IpKHT6u-duSec/edit?gid=525821223#gid=525821223">
           Анонси
         </Link>
       )}
 
       {!env.isLanding && (
-        <Link className={className} activeClassName={activeClassName} href={ROUTES.weekends}>
+        <Link {...linkProps} href={ROUTES.weekends}>
           Анонси
         </Link>
       )}
 
       {!env.isLanding && session.isAuthorized && (
-        <Link className={className} activeClassName={activeClassName} href={ROUTES.missions.root}>
+        <Link {...linkProps} href={ROUTES.missions.root}>
           Місії
         </Link>
       )}
 
       {!env.isLanding && (
-        <Link className={className} activeClassName={activeClassName} href={ROUTES.squads}>
+        <Link {...linkProps} href={ROUTES.squads}>
           Загони
         </Link>
       )}
-      <a className={className} href="https://replays.vtg.in.ua" target="_blank" rel="noopener noreferrer">
+      <a
+        data-slot="button"
+        className={className}
+        href="https://replays.vtg.in.ua"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}>
         Реплеї
       </a>
-      <a className={className} href="https://stats.replays.vtg.in.ua" target="_blank" rel="noopener noreferrer">
+      <a
+        data-slot="button"
+        className={className}
+        href="https://stats.replays.vtg.in.ua"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}>
         Статистика
       </a>
     </>
@@ -125,11 +100,12 @@ const PrimaryLinks: FC<{
 const SecondaryLinks: FC<{ className?: string; onClick?: () => void }> = ({ className, onClick }) => {
   return (
     <>
-      <a className={className} href={ROUTES.installationGuide} onClick={onClick}>
+      <a data-slot="button" className={className} href={ROUTES.installationGuide} onClick={onClick}>
         Почати грати
       </a>
 
       <a
+        data-slot="button"
         className={className}
         href="https://feedback.vtg.in.ua"
         target="_blank"
@@ -139,6 +115,7 @@ const SecondaryLinks: FC<{ className?: string; onClick?: () => void }> = ({ clas
       </a>
 
       <a
+        data-slot="button"
         className={className}
         href="https://wiki.vtg.in.ua/"
         target="_blank"
@@ -148,6 +125,7 @@ const SecondaryLinks: FC<{ className?: string; onClick?: () => void }> = ({ clas
       </a>
 
       <a
+        data-slot="button"
         className={className}
         href="https://arma-plan-maker.com"
         target="_blank"
@@ -159,141 +137,43 @@ const SecondaryLinks: FC<{ className?: string; onClick?: () => void }> = ({ clas
   );
 };
 
-const AuthLinks: FC<{ className?: string; activeClassName?: string }> = observer(({ className, activeClassName }) => {
-  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-
-  if (!session.isSessionReady) {
-    return null;
-  }
+const GuestLinks: FC<{ className?: string; activeClassName?: string }> = observer(({ className, activeClassName }) => {
+  if (!session.isSessionReady || (session.isAuthorized && session.user?.data)) return null;
 
   return (
     <>
-      {(!session.isAuthorized || !session.user?.data) && !env.isLanding && (
-        <>
-          <Link className={className} activeClassName={activeClassName} href={ROUTES.auth.login}>
-            Увійти
-          </Link>
-          <Link className={className} activeClassName={activeClassName} href={ROUTES.auth.signup}>
-            Реєстрація
-          </Link>
-        </>
-      )}
-
-      {session.isAuthorized && session.user?.data && !env.isLanding && (
-        <div className="flex items-center gap-2">
-          <NotificationsBell />
-          <Popover
-            className="flex flex-col p-1 w-48 border border-white/5 bg-neutral-900/90 backdrop-blur-md shadow-xl rounded-xl duration-300 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 data-[state=open]:slide-in-from-top-2 data-[state=closed]:slide-out-to-top-2"
-            trigger={
-              <button
-                type="button"
-                className="group flex items-center gap-2 px-2.5 py-1 rounded-md bg-transparent hover:bg-white/5 active:bg-white/10 data-[state=open]:bg-white/5 transition-all duration-200 cursor-pointer outline-hidden">
-                <Avatar size="sm" src={session.user?.data?.avatar?.url} />
-                <UserNicknameText
-                  user={session.user?.data}
-                  link={false}
-                  className="text-xs font-semibold tracking-wide text-zinc-200"
-                />
-                <ChevronDownIcon className="size-3 text-zinc-400 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-              </button>
-            }>
-            {/* Minimalist Header with User Role */}
-            <div className="px-2 py-1 text-[9px] font-semibold text-zinc-500 uppercase tracking-wider">
-              {UserModel.getRoleText(session.user?.data?.roles)}
-            </div>
-
-            <div className="h-px bg-white/5 my-0.5" />
-
-            <View.Condition if={session.isHasAdminPanelAccess}>
-              <NextLink href={getFirstAdminRoute()} className="w-full block">
-                <Button
-                  variant="ghost"
-                  align="left"
-                  className="w-full border-none text-zinc-300 hover:text-zinc-100 hover:bg-white/5 px-2 py-1.5 text-xs rounded-md flex items-center gap-2 transition-all duration-150">
-                  <ShieldUserIcon className="size-3.5 text-zinc-400" />
-                  <span>Адміністрування</span>
-                </Button>
-              </NextLink>
-            </View.Condition>
-
-            <NextLink href={`${ROUTES.user.profile}?tab=profile`} className="w-full block">
-              <Button
-                variant="ghost"
-                align="left"
-                className="w-full border-none text-zinc-300 hover:text-zinc-100 hover:bg-white/5 px-2 py-1.5 text-xs rounded-md flex items-center gap-2 transition-all duration-150">
-                <UserIcon className="size-3.5 text-zinc-400" />
-                <span>Профіль</span>
-              </Button>
-            </NextLink>
-
-            {session.user?.data?.squad && (
-              <NextLink href={`${ROUTES.user.profile}?tab=squad`} className="w-full block">
-                <Button
-                  variant="ghost"
-                  align="left"
-                  className="w-full border-none text-zinc-300 hover:text-zinc-100 hover:bg-white/5 px-2 py-1.5 text-xs rounded-md flex items-center gap-2 transition-all duration-150">
-                  <UsersIcon className="size-3.5 text-zinc-400" />
-                  <span>Мій загін</span>
-                </Button>
-              </NextLink>
-            )}
-
-            {Boolean(session.user?.data?._count?.missions) && session.user?.data?._count?.missions > 0 && (
-              <NextLink href={`${ROUTES.missions.root}?authorId=${session.user?.data?.id}`} className="w-full block">
-                <Button
-                  variant="ghost"
-                  align="left"
-                  className="w-full border-none text-zinc-300 hover:text-zinc-100 hover:bg-white/5 px-2 py-1.5 text-xs rounded-md flex items-center gap-2 transition-all duration-150">
-                  <MapIcon className="size-3.5 text-zinc-400" />
-                  <span>Мої місії</span>
-                </Button>
-              </NextLink>
-            )}
-
-            {/* Subtle Divider before Log Out */}
-            <div className="h-px bg-white/5 my-0.5" />
-
-            <button type="button" onClick={() => setLogoutDialogOpen(true)} className="w-full block cursor-pointer">
-              <Button
-                variant="ghost"
-                align="left"
-                className="w-full border-none text-red-400/90 hover:text-red-300 hover:bg-red-500/10 px-2 py-1.5 text-xs rounded-md flex items-center gap-2 transition-all duration-150">
-                <LogOutIcon className="size-3.5 text-red-400/70" />
-                <span>Вийти</span>
-              </Button>
-            </button>
-            <Dialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen}>
-              <DialogContent showCloseButton>
-                <DialogHeader>
-                  <DialogTitle>Вийти з облікового запису</DialogTitle>
-                  <DialogDescription>Ви впевнені, що хочете вийти?</DialogDescription>
-                </DialogHeader>
-                <DialogFooter className="flex gap-2">
-                  <Button variant="outline" onClick={() => setLogoutDialogOpen(false)}>
-                    Скасувати
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    onClick={async () => {
-                      setLogoutDialogOpen(false);
-                      await session.logout();
-                    }}>
-                    Вийти
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </Popover>
-        </div>
-      )}
+      <Link data-slot="button" className={className} activeClassName={activeClassName} href={ROUTES.auth.login}>
+        Увійти
+      </Link>
+      <Link data-slot="button" className={className} activeClassName={activeClassName} href={ROUTES.auth.signup}>
+        Реєстрація
+      </Link>
     </>
   );
 });
 
+const ICON_BUTTON_CLASS_NAME = cn(
+  FOCUS_RING_CLASS_NAME,
+  'grid size-11 shrink-0 cursor-pointer place-items-center rounded-[10px] text-zinc-200 transition-colors hover:bg-white/10 focus-visible:ring-inset',
+);
+
 export const MobileMenu = observer(() => {
+  const { isOpen, close } = headerState.mobileMenu;
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
-    window.document.body.style.overflow = headerState.mobileMenu.isOpen ? 'hidden' : 'auto';
-  }, [headerState.mobileMenu.isOpen]);
+    window.document.body.style.overflow = isOpen ? 'hidden' : '';
+    if (!isOpen) return;
+
+    closeButtonRef.current?.focus({ preventScroll: true });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) close();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, close]);
 
   useEffect(() => {
     return () => headerState.mobileMenu.close();
@@ -301,90 +181,66 @@ export const MobileMenu = observer(() => {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Меню"
+      inert={!isOpen}
       className={cn(
-        'fixed top-0 left-0 z-50 flex h-screen w-screen flex-col bg-linear-to-b from-black/95 via-neutral-950/98 to-black/95 transition-transform duration-300',
+        'fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[#121514] transition-transform duration-300',
         {
-          'translate-x-full': !headerState.mobileMenu.isOpen,
+          'translate-x-full': !isOpen,
         },
       )}>
-      <div className="relative mx-auto flex w-full max-w-xl flex-col px-5 pt-4 overflow-y-auto">
-        <div className="flex items-center justify-between">
-          <Link className="w-fit shrink-0" href={ROUTES.home} onClick={headerState.mobileMenu.close}>
-            <Image
-              className="mr-2 transition-transform duration-300 hover:scale-105"
-              priority
-              src={getSiteLogo()}
-              width={72}
-              height={72}
-              alt="logo"
-            />
+      <div className="mx-auto w-full max-w-xl px-3.5 [&_.paper]:border-0 [&_.paper]:bg-white/5.5 [&_.paper]:p-1.5 [&_.paper]:shadow-none">
+        <div className="flex h-16 items-center justify-between">
+          <Link className="w-fit shrink-0" href={ROUTES.home} onClick={close}>
+            <Image priority src={getSiteLogo()} width={64} height={64} alt="VTG, на головну" />
           </Link>
           <button
+            ref={closeButtonRef}
             type="button"
             aria-label="Закрити меню"
-            className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 bg-black/60 text-zinc-200 shadow-md transition-colors hover:bg-white/10"
-            onClick={headerState.mobileMenu.close}>
-            <XIcon className="h-5 w-5" />
+            className={cn(ICON_BUTTON_CLASS_NAME, '-mr-2')}
+            onClick={close}>
+            <XIcon className="size-6" />
           </button>
         </div>
 
-        <div className="mt-4 flex items-center justify-between rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-xs text-zinc-200">
-          <span className="font-semibold uppercase tracking-[0.24em] text-zinc-400">Графік</span>
-          <ScheduleInfo className="ml-3" version="short" />
+        <View.Condition if={!env.isLanding}>
+          <MobileAccount className="mt-2 rounded-2xl bg-white/5.5" onNavigate={close} />
+        </View.Condition>
+
+        <nav aria-label="Навігація" className="mt-2 grid grid-cols-2 gap-1.5">
+          <PrimaryLinks
+            className="flex min-h-13 items-center rounded-xl bg-white/5.5 px-4 py-1.5 text-lg leading-tight font-bold text-white transition-colors hover:bg-white/10 active:bg-white/10 last:odd:col-span-2"
+            activeClassName="bg-lime-700 text-white! hover:bg-lime-600 active:bg-lime-600"
+            onClick={close}
+          />
+        </nav>
+
+        <div className="mt-2 flex min-h-12 items-center justify-between rounded-2xl bg-white/5.5 px-4 text-base text-white">
+          <span className="text-zinc-300">Графік</span>
+          <ScheduleInfo plain className="gap-3 [&_span]:text-base" version="short" />
         </div>
 
         <View.Condition if={env.isMonobankJarEnabled}>
-          <div className="mt-3 flex flex-col gap-3 rounded-lg border border-white/10 bg-black/60 px-3 py-3">
+          <div className="mt-2 grid gap-3 rounded-2xl bg-white/5.5 p-3.5">
             <MonobankJarProgress layout="stacked" />
-            <SupportProjectButton className="justify-center py-2 text-xs" onClick={headerState.mobileMenu.close} />
+            <SupportProjectButton className="min-h-11 justify-center text-sm" onClick={close} />
           </div>
         </View.Condition>
 
         <div className="mt-5 flex-1 overflow-y-auto pb-6">
           <nav className="paper rounded-xl border px-4 py-4 shadow-xl">
-            <div className="border-b border-white/10 pb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-400">
-              Навігація
-            </div>
-            <div className="mt-2 flex flex-col">
-              <PrimaryLinks
-                className="block px-2 py-2 text-sm font-medium text-zinc-100 hover:bg-white/5 rounded-md"
-                activeClassName="bg-primary text-white rounded-md"
-              />
-            </div>
-          </nav>
-
-          <nav className="paper mt-5 rounded-xl border px-4 py-4 shadow-xl">
-            <div className="border-b border-white/10 pb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-400">
-              Додатково
-            </div>
-            <div className="mt-2 flex flex-col">
+            <div className="grid grid-cols-2">
               <SecondaryLinks
-                className="block px-2 py-2 text-sm font-medium text-zinc-100 hover:bg-white/5 rounded-md"
-                onClick={headerState.mobileMenu.close}
+                className="flex min-h-11 items-center rounded-[9px] px-2.5 text-base text-zinc-300 transition-colors hover:bg-white/8 hover:text-white active:bg-white/8"
+                onClick={close}
               />
             </div>
           </nav>
 
-          <View.Condition if={!env.isLanding}>
-            <div className="mt-5">
-              <div className="paper rounded-xl border px-4 py-4 shadow-xl">
-                <div className="border-b border-white/10 pb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-400">
-                  Обліковий запис
-                </div>
-                <div className="mt-3 flex flex-col gap-2">
-                  <AuthLinks
-                    className="block w-full rounded-md px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-primary/80 hover:text-white text-center"
-                    activeClassName="bg-primary text-white rounded-md"
-                  />
-                </div>
-              </div>
-            </div>
-          </View.Condition>
-
-          <div className="mt-6 flex flex-col items-center gap-3">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-500">Ми в соцмережах</div>
-            <Social className="mx-auto mb-2 flex w-full justify-center gap-8" />
-          </div>
+          <Social className="mt-3.5 justify-center gap-2 [&>a]:grid [&>a]:size-11.5 [&>a]:place-items-center [&>a]:rounded-xl [&>a]:bg-white/5.5" />
         </div>
       </div>
     </div>
@@ -460,26 +316,29 @@ export const Header: FC<HeaderProps> = observer(({ enableScrollVisibility = fals
           />
         </Link>
 
-        <div className="mx-auto flex items-center justify-between w-full max-xl:hidden">
-          <div className="mr-auto flex items-center justify-between gap-3">
-            <PrimaryLinks
-              className="rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
-              activeClassName="bg-primary/90 text-white rounded-md"
-            />
-          </div>
-
-          <div className="mx-4 flex items-center justify-between gap-4">
-            <AuthLinks
-              className="rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-200 transition-colors hover:bg-primary/90 hover:text-white"
-              activeClassName="bg-primary/90 text-white rounded-md"
-            />
-          </div>
+        <div className="mr-auto flex items-center justify-between gap-3 max-xl:hidden">
+          <PrimaryLinks
+            className="rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
+            activeClassName="bg-primary/90 text-white rounded-md"
+          />
         </div>
-        <div className="flex items-center justify-center xl:hidden">
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <View.Condition if={!env.isLanding}>
+            <div className="flex items-center gap-4 max-xl:hidden">
+              <GuestLinks
+                className="rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-200 transition-colors hover:bg-primary/90 hover:text-white"
+                activeClassName="bg-primary/90 text-white rounded-md"
+              />
+            </div>
+            {session.isAuthorized && session.user?.data && <NotificationsBell />}
+            <AccountMenu className="max-xl:hidden" />
+          </View.Condition>
+
           <button
             type="button"
             aria-label="Відкрити меню"
-            className="-mr-2 inline-flex size-10 items-center justify-center rounded-md text-zinc-200 transition-colors hover:bg-white/10"
+            className={cn(ICON_BUTTON_CLASS_NAME, '-mr-2 xl:hidden')}
             onClick={() => headerState.mobileMenu.open()}>
             <MenuIcon className="size-6" />
           </button>

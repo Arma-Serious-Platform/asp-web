@@ -3,18 +3,11 @@ import { UserNicknameText, UserRoleText, UserStatusText } from '@/entities/user/
 
 import { UserRole, UserStatus, SideType } from '@/shared/sdk/types';
 
-import { Button } from '@/shared/ui/atoms/button';
 import { ColumnDef } from '@tanstack/react-table';
-import { MoreHorizontalIcon } from 'lucide-react';
 import { usersPageState } from './state/users-page.state';
 import { observer } from 'mobx-react-lite';
 import { session } from '@/entities/session/session.state';
-import { Popover } from '@/shared/ui/moleculas/popover';
-import {
-  UserAdminActionsButtons,
-  getUserAdminActionsAvailability,
-  hasAnyUserAdminAction,
-} from '@/app/(authorized)/admin/users';
+import { UserAdminActionsMenu } from '@/app/(authorized)/admin/users';
 
 export const columns: ColumnDef<UserModel>[] = [
   {
@@ -80,24 +73,10 @@ export const columns: ColumnDef<UserModel>[] = [
   {
     accessorKey: 'actions',
     header: () => <div className="text-center">Дії</div>,
-    cell: observer(({ row }) => {
-      if (!hasAnyUserAdminAction(getUserAdminActionsAvailability(row.original.data))) {
-        return null;
-      }
-
-      return (
-        <div className="w-full flex gap-2 justify-center">
-          <Popover
-            className="w-fit"
-            trigger={
-              <Button size="icon" variant="secondary">
-                <MoreHorizontalIcon className="w-4 h-4" />
-              </Button>
-            }>
-            <UserAdminActionsButtons user={row.original.data} model={usersPageState.adminActions} className="w-fit" />
-          </Popover>
-        </div>
-      );
-    }),
+    cell: observer(({ row }) => (
+      <div className="flex justify-center">
+        <UserAdminActionsMenu user={row.original.data} model={usersPageState.adminActions} />
+      </div>
+    )),
   },
 ];

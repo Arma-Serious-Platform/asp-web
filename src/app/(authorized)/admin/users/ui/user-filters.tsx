@@ -51,7 +51,8 @@ export const UserFilters = observer(
         </div>
         <div className={filterControlClassName}>
           <Select
-            placeholder="Ролі"
+            title="Ролі"
+            placeholder="Усі ролі"
             localSearch
             multiple
             options={roleOptions}
@@ -61,7 +62,8 @@ export const UserFilters = observer(
         </div>
         <div className={filterControlClassName}>
           <Select
-            placeholder="Статус"
+            title="Статус"
+            clearLabel="Усі статуси"
             options={statusOptions}
             value={filters.status ?? ''}
             onChange={value => setFilters({ status: value || null })}
@@ -69,14 +71,15 @@ export const UserFilters = observer(
         </div>
         <div className={filterControlClassName}>
           <NumericInput
-            placeholder="К-сть попереджень"
+            aria-label="Кількість попереджень"
+            placeholder="Попереджень"
             min={0}
             value={filters.warningCount ?? ''}
             onChange={e => setFilters({ warningCount: e.target.value || null })}
           />
         </div>
         {isFilterApplied && (
-          <Button size="sm" variant="ghost" onClick={onReset} className="shrink-0">
+          <Button size="md" variant="ghost" onClick={onReset} className="shrink-0">
             Скинути
           </Button>
         )}

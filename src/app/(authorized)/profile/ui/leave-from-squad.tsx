@@ -1,11 +1,15 @@
 'use client';
 
+import { SquadModel } from '@/entities/squad/squad.model';
+import { PlayerPicker } from '@/entities/user/ui/player-picker';
+import { session } from '@/entities/session/session.state';
 import { Button } from '@/shared/ui/atoms/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogOverlay } from '@/shared/ui/organisms/dialog';
-import { Preloader } from '@/shared/ui/atoms/preloader';
-import { Select } from '@/shared/ui/atoms/select';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { Subject } from '@/shared/ui/moleculas/subject';
 import { FC, useEffect, useState } from 'react';
-import { observer, Observer } from 'mobx-react-lite';
+import { observer } from 'mobx-react-lite';
+import { inviteToSquadState } from '../state/invite-to-squad.state';
 import { LeaveFromSquadState, leaveFromSquadState } from '../state/leave-from-squad.state';
 
 const LeaveFromSquadModal: FC<{
@@ -14,93 +18,94 @@ const LeaveFromSquadModal: FC<{
 }> = observer(({ model = leaveFromSquadState, onLeaveSuccess }) => {
   const [selectedLeaderId, setSelectedLeaderId] = useState<string | null>(null);
 
-  const squad = model.visibility.payload?.squad;
-  const isLeader = model.visibility.payload?.isLeader || false;
-  const members = squad?.members || [];
+  const { isOpen, payload } = model.visibility;
+  const squad = payload?.squad;
+  const isLeader = payload?.isLeader || false;
 
-  // Filter out current user from members list for leader selection
-  const availableMembers = members.filter(member => member.id !== squad?.leader?.id);
-
-  // Create options for leader selection
-  const leaderOptions = availableMembers.map(member => ({
-    label: member.nickname || member.id,
-    value: member.id,
-  }));
+  // Лідерство передають іншому учаснику, не собі.
+  const availableMembers = (squad?.members || []).filter(member => member.id !== squad?.leader?.id);
+  const isAlone = isLeader && availableMembers.length === 0;
 
   useEffect(() => {
-    if (!model.visibility.isOpen) {
+    if (!isOpen) {
       setSelectedLeaderId(null);
     }
-  }, [model.visibility.isOpen]);
+  }, [isOpen]);
 
-  const handleLeave = () => {
-    if (isLeader && !selectedLeaderId) {
-      return;
-    }
+  if (isAlone) {
+    return (
+      <Dialog open={isOpen} onOpenChange={model.visibility.switch}>
+        <DialogContent aria-describedby={undefined} className="max-w-115">
+          <DialogHeader>
+            <DialogTitle>Поки не можна вийти</DialogTitle>
+          </DialogHeader>
+          <Subject image={squad?.logo?.url || '/images/avatar.jpg'} title={squad?.name} imageClassName="object-contain">
+            Ви лідер
+          </Subject>
+          <DialogLead>Крім вас, у загоні нікого немає. Запросіть гравця, якому зможете передати лідерство.</DialogLead>
+          <DialogFooter>
+            <Button variant="soft" onClick={() => model.visibility.close()}>
+              Закрити
+            </Button>
+            <Button
+              onClick={() => {
+                model.visibility.close();
+                if (squad) inviteToSquadState.visibility.open({ squad });
+              }}>
+              Запросити гравця
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
-    model.leaveSquad(selectedLeaderId || undefined, onLeaveSuccess);
-  };
+  if (isLeader) {
+    return (
+      <ConfirmDialog
+        danger
+        open={isOpen}
+        onOpenChange={model.visibility.switch}
+        title="Передати загін і вийти"
+        confirmLabel={selectedLeaderId ? 'Передати й вийти' : 'Оберіть лідера'}
+        className="max-w-130"
+        isLoading={model.loader.isLoading}
+        disabled={!selectedLeaderId}
+        onConfirm={() => void model.leaveSquad(selectedLeaderId || undefined, onLeaveSuccess)}>
+        <DialogLead>
+          Оберіть, хто стане лідером <b className="text-white">[{squad?.tag}]</b>. Щоб повернутися, вам знадобиться нова
+          заявка або запрошення.
+        </DialogLead>
+        <PlayerPicker
+          users={availableMembers}
+          value={selectedLeaderId}
+          onChange={setSelectedLeaderId}
+          label="Новий лідер"
+          searchPlaceholder="Позивний учасника"
+          getNote={member => SquadModel.roleLabels[member.squadRole]}
+          disabled={model.loader.isLoading}
+        />
+      </ConfirmDialog>
+    );
+  }
+
+  const role = session.user?.data?.squadRole;
 
   return (
-    <Dialog open={model.visibility.isOpen} onOpenChange={model.visibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isLeader ? 'Покинути загін та передати лідерство' : 'Покинути загін'}</DialogTitle>
-        </DialogHeader>
-
-        <Preloader isLoading={model.loader.isLoading}>
-          <div className="flex flex-col gap-4">
-            {isLeader ? (
-              <>
-                {availableMembers.length === 0 ? (
-                  <p className="text-sm text-zinc-400">
-                    Ви є єдиним учасником загону <span className="text-primary font-semibold">{squad?.name}</span>.
-                    Неможливо покинути загін без інших учасників.
-                  </p>
-                ) : (
-                  <>
-                    <p className="text-sm text-zinc-400">
-                      Ви є лідером загону <span className="text-primary font-semibold">{squad?.name}</span>. Перед тим
-                      як покинути загін, оберіть нового лідера.
-                    </p>
-
-                    <Observer>
-                      {() => (
-                        <Select
-                          value={selectedLeaderId}
-                          onChange={setSelectedLeaderId}
-                          label="Новий лідер загону"
-                          options={leaderOptions}
-                          error={!selectedLeaderId ? 'Оберіть нового лідера загону' : undefined}
-                        />
-                      )}
-                    </Observer>
-                  </>
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-zinc-400">
-                Ви впевнені, що хочете покинути загін <span className="text-primary font-semibold">{squad?.name}</span>?
-                Ця дія незворотна.
-              </p>
-            )}
-
-            <div className="flex justify-between mt-4">
-              <Button variant="outline" onClick={() => model.visibility.close()}>
-                Скасувати
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={handleLeave}
-                disabled={model.loader.isLoading || (isLeader && (!selectedLeaderId || availableMembers.length === 0))}>
-                Покинути загін
-              </Button>
-            </div>
-          </div>
-        </Preloader>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      danger
+      open={isOpen}
+      onOpenChange={model.visibility.switch}
+      title="Покинути загін?"
+      confirmLabel="Покинути загін"
+      isLoading={model.loader.isLoading}
+      onConfirm={() => void model.leaveSquad(undefined, onLeaveSuccess)}>
+      <Subject image={squad?.logo?.url || '/images/avatar.jpg'} title={squad?.name} imageClassName="object-contain">
+        {role && `Ваша роль: ${SquadModel.roleLabels[role].toLowerCase()}`}
+      </Subject>
+      <DialogLead>Ви одразу втратите тег загону та доступ до його розділу.</DialogLead>
+      <DialogLead>Щоб повернутися, знадобиться нова заявка або запрошення.</DialogLead>
+    </ConfirmDialog>
   );
 });
 

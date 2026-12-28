@@ -252,6 +252,7 @@ const MissionDetailsPage = observer(() => {
   return (
     <Layout>
       <ChangeMissionVersionStatusModal
+        mission={mission}
         state={missionDetailsState.changeMissionVersionStatusState}
         onSuccess={async () => {
           const response = await missionsApi.findMissionById(missionId);

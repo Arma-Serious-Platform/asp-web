@@ -1,99 +1,79 @@
-import { Button } from '@/shared/ui/atoms/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogOverlay,
-  DialogTitle,
-  DialogTrigger,
-} from '@/shared/ui/organisms/dialog';
+'use client';
+
+import { FC } from 'react';
 import { observer } from 'mobx-react-lite';
-import { FC, PropsWithChildren } from 'react';
-import { ChangeMissionVersionStatusState } from '../state/change-mission-status.state';
-import { MissionStatus } from '@/shared/sdk/types';
-import { View } from '@/features/view';
+
 import { MissionModel } from '@/entities/mission/mission.model';
+import { Mission, MissionStatus } from '@/shared/sdk/types';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { cn } from '@/shared/utils/cn';
+import { ChangeMissionVersionStatusState } from '../state/change-mission-status.state';
+import { MissionSubject } from './mission-subject';
 
-const ChangeMissionVersionStatusModal: FC<
-  PropsWithChildren<{
-    state?: ChangeMissionVersionStatusState;
-    model?: ChangeMissionVersionStatusState;
-    onSuccess?: (status: MissionStatus) => void;
-  }>
-> = observer(({ state: stateProp, model, children, onSuccess }) => {
-  const state = stateProp ?? model;
-  if (!state) return null;
+const REVIEWER_NOTE = 'Перевіряючим будете вказані ви.';
 
-  const status = state.visibility?.payload?.status;
-  const version = state.visibility?.payload?.version;
-  const missionId = state.visibility?.payload?.missionId;
+const STATUS_TEXT: Record<MissionStatus, { title: string; lead: string; confirmLabel: string }> = {
+  [MissionStatus.PENDING_APPROVAL]: {
+    title: 'Повернути в чергу?',
+    lead: 'Версія знову чекатиме перевірки, а перевіряючого буде знято.',
+    confirmLabel: 'Повернути',
+  },
+  [MissionStatus.IN_REVIEW]: { title: 'Взяти на перевірку?', lead: REVIEWER_NOTE, confirmLabel: 'Взяти' },
+  [MissionStatus.PENDING_GAME_APPROVAL]: {
+    title: 'Потрібна публічна перевірка?',
+    lead: REVIEWER_NOTE,
+    confirmLabel: 'Підтвердити',
+  },
+  [MissionStatus.CHANGES_REQUESTED]: {
+    title: 'Версія потребує змін?',
+    lead: `${REVIEWER_NOTE} Що саме виправити, напишіть у коментарях.`,
+    confirmLabel: 'Потребує змін',
+  },
+  [MissionStatus.APPROVED]: {
+    title: 'Підтвердити перевірку?',
+    lead: REVIEWER_NOTE,
+    confirmLabel: 'Перевірено',
+  },
+};
 
-  const isApproveAction = status === MissionStatus.APPROVED;
-  const isChangesRequestedAction = status === MissionStatus.CHANGES_REQUESTED;
-  const isPendingApprovalAction = status === MissionStatus.PENDING_APPROVAL;
-  const isInReviewAction = status === MissionStatus.IN_REVIEW;
-  const isPendingGameApprovalAction = status === MissionStatus.PENDING_GAME_APPROVAL;
+const Status: FC<{ status: MissionStatus }> = ({ status }) => (
+  <span className={cn('flex items-center gap-2', MissionModel.statusTextColors[status])}>
+    <i aria-hidden className="size-2.25 shrink-0 rounded-full bg-current" />
+    {MissionModel.statusLabels[status]}
+  </span>
+);
+
+const ChangeMissionVersionStatusModal: FC<{
+  mission: Mission;
+  state?: ChangeMissionVersionStatusState;
+  model?: ChangeMissionVersionStatusState;
+  onSuccess?: (status: MissionStatus) => void;
+}> = observer(({ mission, state: stateProp, model, onSuccess }) => {
+  const state = (stateProp ?? model)!;
+  const payload = state.visibility.payload;
+
+  if (!payload) return null;
+
+  const { version, status, missionId } = payload;
+  const text = STATUS_TEXT[status];
 
   return (
-    <Dialog open={state.visibility.isOpen} onOpenChange={state.visibility.switch}>
-      <DialogOverlay />
-      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            <View.Condition if={isApproveAction}>
-              <div>
-                Ви впевнені, що хочете допустити версію місії <span className="text-primary">{version?.version}</span>{' '}
-                до ігор?
-              </div>
-            </View.Condition>
-            <View.Condition if={isPendingApprovalAction}>
-              <div>
-                Ви впевнені, що хочете перевести версію <span className="text-primary">{version?.version}</span> в
-                статус <span className="text-primary">{MissionModel.statusLabels[MissionStatus.PENDING_APPROVAL]}</span>?
-              </div>
-            </View.Condition>
-            <View.Condition if={isInReviewAction}>
-              <div>
-                Ви впевнені, що хочете взяти версію <span className="text-primary">{version?.version}</span> на
-                перевірку?
-              </div>
-            </View.Condition>
-            <View.Condition if={isChangesRequestedAction}>
-              <div>
-                Ви впевнені, що версія <span className="text-primary">{version?.version}</span> ще потребує змін?
-              </div>
-            </View.Condition>
-            <View.Condition if={isPendingGameApprovalAction}>
-              <div>
-                Ви впевнені, що хочете перевести версію <span className="text-primary">{version?.version}</span> в
-                статус <span className="text-primary">{MissionModel.statusLabels[MissionStatus.PENDING_GAME_APPROVAL]}</span>?
-              </div>
-            </View.Condition>
-          </DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-2">
-          <div className="flex justify-between mt-4">
-            <Button variant="outline" onClick={() => state.visibility.close()}>
-              Скасувати
-            </Button>
-            <Button
-              variant={
-                isApproveAction || isInReviewAction || isPendingApprovalAction || isPendingGameApprovalAction
-                  ? 'default'
-                  : 'destructive'
-              }
-              onClick={() => {
-                if (missionId && version?.id && status) {
-                  state.changeStatus(missionId, version.id, status, onSuccess);
-                }
-              }}>
-              {MissionModel.statusLabels[status]}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={state.visibility.isOpen}
+      onOpenChange={state.visibility.switch}
+      title={text.title}
+      confirmLabel={text.confirmLabel}
+      danger={status === MissionStatus.CHANGES_REQUESTED}
+      isLoading={state.loader.isLoading}
+      onConfirm={() => state.changeStatus(missionId, version.id, status, onSuccess)}>
+      <MissionSubject mission={mission}>Версія {version.version}</MissionSubject>
+      <p className="mt-4 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg leading-snug font-semibold">
+        <Status status={version.status} />
+        <span aria-label="стане">→</span>
+        <Status status={status} />
+      </p>
+      <DialogLead>{text.lead}</DialogLead>
+    </ConfirmDialog>
   );
 });
 

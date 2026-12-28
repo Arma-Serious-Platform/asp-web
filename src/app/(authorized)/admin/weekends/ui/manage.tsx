@@ -1,56 +1,38 @@
-import { Button } from '@/shared/ui/atoms/button';
+'use client';
+
+import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogOverlay,
-  DialogTitle,
-} from '@/shared/ui/organisms/dialog';
-import {
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from '@/shared/ui/organisms/drawer';
-import { observer } from 'mobx-react-lite';
-import { FC, PropsWithChildren, useCallback, useEffect, useState } from 'react';
-import { manageWeekendState, ManageWeekendState } from '../state/manage-weekends.state';
-import { Checkbox } from '@/shared/ui/atoms/checkbox';
-import { DateInput, Input } from '@/shared/ui/atoms/input';
-import { Select } from '@/shared/ui/atoms/select';
-import { CreateWeekendDto, CreateGameDto, Weekend } from '@/shared/sdk/types';
-import { missionsApi, weekendsApi } from '@/shared/sdk';
-import { MissionVersion } from '@/shared/sdk/types';
-import { Controller, Resolver, useFieldArray, useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Switch } from '@/shared/ui/atoms/switch';
-import { mapUsersToSelectOptions } from '@/entities/user/ui/user-select-options';
-import toast from 'react-hot-toast';
-import { PlusIcon, TrashIcon, GripVerticalIcon } from 'lucide-react';
-import {
-  DndContext,
   closestCenter,
+  DndContext,
+  DragEndEvent,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
-  DragEndEvent,
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import dayjs from 'dayjs';
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { observer } from 'mobx-react-lite';
+import { Controller, Resolver, useFieldArray, useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
+import { z } from 'zod';
+
+import { mapUsersToSelectOptions } from '@/entities/user/ui/user-select-options';
 import { UserModel } from '@/entities/user/user.model';
-import { MissionModel } from '@/entities/mission/mission.model';
+import { scrollToFirstError } from '@/shared/lib/scroll-to-error';
+import { missionsApi, weekendsApi } from '@/shared/sdk';
+import { CreateGameDto, CreateWeekendDto, MissionVersion, Weekend } from '@/shared/sdk/types';
+import { Button } from '@/shared/ui/atoms/button';
+import { Optional } from '@/shared/ui/atoms/field';
+import { Input } from '@/shared/ui/atoms/input';
+import { SwitchRow } from '@/shared/ui/atoms/switch';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { Drawer, DrawerBody, DrawerContent, DrawerHeader, DrawerTitle } from '@/shared/ui/organisms/drawer';
+import { FormFooter } from '@/shared/ui/organisms/form-footer';
 import { getDefaultGameDateByIndex, getDefaultWeekendAnnouncementName } from '@/shared/utils/date';
+import { AnnounceDialog } from '../../ui/announce-dialog';
+import { manageWeekendState, ManageWeekendState } from '../state/manage-weekends.state';
+import { sortVersionsByDate, WeekendFormValues, WeekendGameFields } from './weekend-game-fields';
 
 const defaultGame: CreateGameDto = {
   date: '',
@@ -67,15 +49,15 @@ const defaultGame: CreateGameDto = {
 const gameSchema = z
   .object({
     id: z.string().optional(),
-    date: z.string().min(1, "Дата є обов'язковою"),
+    date: z.string().min(1, 'Оберіть дату'),
     position: z.number().min(0),
-    missionId: z.string().min(1, "Місія є обов'язковою"),
-    missionVersionId: z.string().min(1, "Версія місії є обов'язковою"),
-    attackSideId: z.string().min(1, "Сторона атаки є обов'язковою"),
-    defenseSideId: z.string().min(1, "Сторона оборони є обов'язковою"),
+    missionId: z.string().min(1, 'Оберіть місію'),
+    missionVersionId: z.string().min(1, 'Оберіть версію'),
+    attackSideId: z.string().min(1, 'Оберіть сторону'),
+    defenseSideId: z.string().min(1, 'Оберіть сторону'),
     adminId: z.string().nullable(),
-    attackHqSquadId: z.string().min(1, "Штабний загін атаки є обов'язковим"),
-    defenseHqSquadId: z.string().min(1, "Штабний загін оборони є обов'язковим"),
+    attackHqSquadId: z.string().min(1, 'Оберіть загін'),
+    defenseHqSquadId: z.string().min(1, 'Оберіть загін'),
   })
   .refine(data => !data.defenseSideId || !data.attackSideId || data.defenseSideId !== data.attackSideId, {
     message: 'Сторона оборони не може співпадати зі стороною атаки',
@@ -83,22 +65,12 @@ const gameSchema = z
   });
 
 const schema = z.object({
-  name: z.string().min(1, "Назва є обов'язковою"),
+  name: z.string().min(1, 'Вкажіть назву'),
   description: z.string().optional(),
   published: z.boolean().optional(),
   publishedAt: z.string().nullable(),
   games: z.array(gameSchema).min(1, 'Додайте щонайменше одну гру'),
 });
-
-type GameFormItem = CreateGameDto & { id?: string };
-
-type WeekendFormValues = {
-  name: string;
-  description?: string;
-  published: boolean;
-  publishedAt: string;
-  games: GameFormItem[];
-};
 
 const DEFAULT_CREATE_GAMES_COUNT = 4;
 
@@ -114,7 +86,7 @@ const emptyWeekendFormValues = (): WeekendFormValues => ({
   })),
 });
 
-const mapWeekendGamesToForm = (games: Weekend['games'], reverseSides: boolean): GameFormItem[] => {
+const mapWeekendGamesToForm = (games: Weekend['games'], reverseSides: boolean): WeekendFormValues['games'] => {
   const list = games ?? [];
   if (!list.length) return [{ ...defaultGame, date: getDefaultGameDateByIndex(0) }];
 
@@ -134,235 +106,14 @@ const mapWeekendGamesToForm = (games: Weekend['games'], reverseSides: boolean): 
     }));
 };
 
-type SortableGameItemProps = {
-  id: string;
-  index: number;
-  form: any;
-  missionOptions: Array<{ label: string; value: string }>;
-  sideOptions: Array<{ label: string; value: string }>;
-  userOptions: Array<{ label: string; value: string }>;
-  getVersionOptionsForMission: (missionId: string) => Array<{ label: string; value: string }>;
-  getMissionVersion: (missionId: string, versionId: string) => MissionVersion | undefined;
-  getSquadOptionsForSide: (sideId: string) => Array<{ label: string; value: string }>;
-  fetchMissionVersions: (missionId: string) => Promise<MissionVersion[]>;
-  onRemove: () => void;
-  canRemove: boolean;
-};
-
-const SortableGameItem: FC<SortableGameItemProps> = ({
-  id,
-  index,
-  form,
-  missionOptions,
-  sideOptions,
-  userOptions,
-  getVersionOptionsForMission,
-  getMissionVersion,
-  getSquadOptionsForSide,
-  fetchMissionVersions,
-  onRemove,
-  canRemove,
-}) => {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
-  const missionId = form.watch(`games.${index}.missionId`) as string;
-  const missionVersionId = form.watch(`games.${index}.missionVersionId`) as string;
-  const sideAssignmentLabels = MissionModel.getMissionVersionSideAssignmentLabels(
-    getMissionVersion(missionId ?? '', missionVersionId ?? ''),
-  );
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style} className="rounded-lg border border-neutral-700 p-3 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            {...attributes}
-            {...listeners}
-            className="cursor-grab active:cursor-grabbing text-neutral-400 hover:text-neutral-200">
-            <GripVerticalIcon className="w-5 h-5" />
-          </button>
-          <span className="text-xs text-muted-foreground">Гра {index + 1}</span>
-        </div>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="h-8 w-8 text-red-500"
-          onClick={onRemove}
-          disabled={!canRemove}>
-          <TrashIcon className="w-4 h-4" />
-        </Button>
-      </div>
-      <div className="flex flex-col gap-6">
-        <Controller
-          control={form.control}
-          name={`games.${index}.date`}
-          render={({ field: f }) => (
-            <DateInput {...f} mode="date" label="Дата" error={form.formState.errors.games?.[index]?.date?.message} />
-          )}
-        />
-        <div className="flex gap-2">
-          <Controller
-            control={form.control}
-            name={`games.${index}.missionId`}
-            render={({ field: f }) => (
-              <Select
-                label="Місія"
-                localSearch
-                options={missionOptions}
-                value={f.value || null}
-                onChange={async v => {
-                  f.onChange(v ?? '');
-                  form.setValue(`games.${index}.missionVersionId`, '');
-                  if (!v) return;
-
-                  const versions = await fetchMissionVersions(v);
-                  const latestVersion = [...versions].sort(
-                    (a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf(),
-                  )[0];
-
-                  if (latestVersion?.id) {
-                    form.setValue(`games.${index}.missionVersionId`, latestVersion.id);
-                  }
-                }}
-                error={form.formState.errors.games?.[index]?.missionId?.message}
-              />
-            )}
-          />
-          <Controller
-            control={form.control}
-            name={`games.${index}.missionVersionId`}
-            render={({ field: f }) => {
-              const missionId = form.watch(`games.${index}.missionId`) as string;
-              const versionOptions = getVersionOptionsForMission(missionId ?? '');
-
-              return (
-                <Select
-                  label="Версія місії"
-                  options={versionOptions}
-                  value={f.value || null}
-                  disabled={!missionId}
-                  onChange={v => f.onChange(v ?? '')}
-                  error={form.formState.errors.games?.[index]?.missionVersionId?.message}
-                />
-              );
-            }}
-          />
-        </div>
-
-        <div className="flex gap-2">
-          <Controller
-            control={form.control}
-            name={`games.${index}.attackSideId`}
-            render={({ field: f }) => (
-              <Select
-                label={sideAssignmentLabels.attack}
-                options={sideOptions}
-                value={f.value || null}
-                onChange={v => {
-                  f.onChange(v ?? '');
-                  form.setValue(`games.${index}.attackHqSquadId`, '');
-                }}
-                error={form.formState.errors.games?.[index]?.attackSideId?.message}
-              />
-            )}
-          />
-          <Controller
-            control={form.control}
-            name={`games.${index}.defenseSideId`}
-            render={({ field: f }) => (
-              <Select
-                label={sideAssignmentLabels.defense}
-                options={sideOptions}
-                value={f.value || null}
-                onChange={v => {
-                  f.onChange(v ?? '');
-                  form.setValue(`games.${index}.defenseHqSquadId`, '');
-                }}
-                error={form.formState.errors.games?.[index]?.defenseSideId?.message}
-              />
-            )}
-          />
-        </div>
-        <div className="flex gap-2">
-          <Controller
-            control={form.control}
-            name={`games.${index}.attackHqSquadId`}
-            render={({ field: f }) => {
-              const attackSideId = form.watch(`games.${index}.attackSideId`) as string;
-              const squadOptions = getSquadOptionsForSide(attackSideId ?? '');
-
-              return (
-                <Select
-                  label={`Штабний загін (${sideAssignmentLabels.attack})`}
-                  localSearch
-                  options={squadOptions}
-                  value={f.value || null}
-                  disabled={!attackSideId}
-                  onChange={v => f.onChange(v ?? '')}
-                  error={form.formState.errors.games?.[index]?.attackHqSquadId?.message}
-                />
-              );
-            }}
-          />
-          <Controller
-            control={form.control}
-            name={`games.${index}.defenseHqSquadId`}
-            render={({ field: f }) => {
-              const defenseSideId = form.watch(`games.${index}.defenseSideId`) as string;
-              const squadOptions = getSquadOptionsForSide(defenseSideId ?? '');
-
-              return (
-                <Select
-                  label={`Штабний загін (${sideAssignmentLabels.defense})`}
-                  localSearch
-                  options={squadOptions}
-                  value={f.value || null}
-                  disabled={!defenseSideId}
-                  onChange={v => f.onChange(v ?? '')}
-                  error={form.formState.errors.games?.[index]?.defenseHqSquadId?.message}
-                />
-              );
-            }}
-          />
-        </div>
-        <Controller
-          control={form.control}
-          name={`games.${index}.adminId`}
-          render={({ field: f }) => (
-            <Select
-              label="Ігровий адміністратор (опційно)"
-              localSearch
-              placeholder="Оберіть користувача"
-              options={[{ label: '— Не обрано', value: '' }, ...userOptions]}
-              value={f.value || ''}
-              onChange={v => f.onChange(v === '' ? null : v)}
-              error={form.formState.errors.games?.[index]?.adminId?.message}
-            />
-          )}
-        />
-      </div>
-    </div>
-  );
-};
-
-const ManageWeekendModal: FC<
-  PropsWithChildren<{
-    state?: ManageWeekendState;
-    onCreateSuccess?: (weekend: Weekend) => void;
-    onUpdateSuccess?: (weekend: Weekend) => void;
-    onDeleteSuccess?: (weekend: Weekend) => void;
-  }>
-> = observer(({ state = manageWeekendState, children, onCreateSuccess, onUpdateSuccess, onDeleteSuccess }) => {
+const ManageWeekendModal: FC<{
+  state?: ManageWeekendState;
+  onCreateSuccess?: (weekend: Weekend) => void;
+  onUpdateSuccess?: (weekend: Weekend) => void;
+  onDeleteSuccess?: (weekend: Weekend) => void;
+}> = observer(({ state = manageWeekendState, onCreateSuccess, onUpdateSuccess, onDeleteSuccess }) => {
   const [missionVersionsCache, setMissionVersionsCache] = useState<Record<string, MissionVersion[]>>({});
-  const [announceTelegram, setAnnounceTelegram] = useState(true);
-  const [announceDiscord, setAnnounceDiscord] = useState(true);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const form = useForm<WeekendFormValues>({
     resolver: zodResolver(schema) as Resolver<WeekendFormValues>,
@@ -503,11 +254,6 @@ const ManageWeekendModal: FC<
       const weekend = state.modal.payload?.weekend;
       const mode = state.modal.payload?.mode;
 
-      if (mode === 'announce') {
-        setAnnounceTelegram(true);
-        setAnnounceDiscord(true);
-      }
-
       if (weekend && (mode === 'manage' || mode === 'reverse')) {
         const reverseSides = mode === 'reverse';
         const games = mapWeekendGamesToForm(weekend.games, reverseSides);
@@ -528,247 +274,173 @@ const ManageWeekendModal: FC<
     }
   }, [state.modal.isOpen, state.modal.payload?.weekend, state.modal.payload?.mode]);
 
+  const { isOpen, payload } = state.modal;
+  const { isLoading } = state.loader;
+  const isLoadingOptions =
+    state.missions.pagination.preloader.isLoading ||
+    state.sides.pagination.preloader.isLoading ||
+    state.squads.pagination.preloader.isLoading ||
+    state.users.pagination.preloader.isLoading;
+
+  // Читаємо стан тут, а не в полях гри: інакше вони не оновляться, коли списки завантажаться.
   const missionOptions = state.missions.options;
-  const sideOptions = state.sides.options.filter(s => s.label !== 'Unassigned');
-  const userOptions = mapUsersToSelectOptions(
+  const squads = state.squads.pagination.data;
+  const sideOptions = state.sides.options.filter(side => side.label !== 'Unassigned');
+  const adminOptions = mapUsersToSelectOptions(
     state.users.pagination.data.filter(user => UserModel.canAdminMission(user.data)),
   );
 
-  const getVersionOptionsForMission = (missionId: string) =>
-    [...(missionVersionsCache[missionId] ?? [])]
-      .sort((a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf())
-      .map(v => ({ label: v.version, value: v.id }));
+  const getMissionVersions = (missionId: string) => sortVersionsByDate(missionVersionsCache[missionId] ?? []);
 
-  const getMissionVersion = (missionId: string, versionId: string) =>
-    (missionVersionsCache[missionId] ?? []).find(version => version.id === versionId);
-
-  const getSquadOptionsForSide = (sideId: string) =>
-    state.squads.pagination.data
+  const getSquadOptions = (sideId: string) =>
+    squads
       .filter(squad => squad.data.sideId === sideId || squad.data.side?.id === sideId)
-      .map(squad => ({
-        label: squad.data.tag,
-        value: squad.id,
-      }));
+      .map(squad => ({ label: squad.data.tag, value: squad.id }));
+
+  /** Заповнену форму випадково закрити не можна, лише кнопкою. */
+  const preventLoss = (event: Event) => {
+    if (isDirty) event.preventDefault();
+  };
+
+  const weekendName = <b className="font-semibold text-white">«{payload?.weekend?.name || 'без назви'}»</b>;
 
   return (
     <>
       <Drawer
-        open={
-          state.modal.isOpen &&
-          state.modal?.payload?.mode !== 'delete' &&
-          state.modal?.payload?.mode !== 'announce'
-        }
+        open={isOpen && payload?.mode !== 'delete' && payload?.mode !== 'announce'}
         onOpenChange={state.modal.switch}>
-        {children && <DrawerTrigger asChild>{children}</DrawerTrigger>}
         <DrawerContent
-          className="w-full max-w-full overflow-hidden sm:w-[60vw] sm:max-w-[60vw]"
-          onPointerDownOutside={event => {
-            if (isDirty) event.preventDefault();
-          }}
-          onInteractOutside={event => {
-            if (isDirty) event.preventDefault();
-          }}
-          onEscapeKeyDown={event => {
-            if (isDirty) event.preventDefault();
-          }}>
-          <form className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={form.handleSubmit(onSubmit)}>
+          aria-describedby={undefined}
+          className="max-w-230"
+          onInteractOutside={preventLoss}
+          onEscapeKeyDown={preventLoss}>
+          <form
+            ref={formRef}
+            noValidate
+            className="flex min-h-0 flex-1 flex-col"
+            onSubmit={form.handleSubmit(onSubmit, () => scrollToFirstError(formRef.current))}>
             <DrawerHeader>
               <DrawerTitle>{isEdit ? 'Редагувати анонс' : 'Створити анонс'}</DrawerTitle>
             </DrawerHeader>
 
-            <DrawerBody className="gap-6">
-              <Controller
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <Input
-                    {...field}
-                    autoFocus
-                    placeholder={getDefaultWeekendAnnouncementName()}
-                    label="Назва"
-                    error={form.formState.errors.name?.message}
-                  />
-                )}
-              />
-              <Controller
-                control={form.control}
-                name="description"
-                render={({ field }) => (
-                  <Input
-                    {...field}
-                    placeholder="Було оновлення збірки..."
-                    label="Опис (необов'язково)"
-                    error={form.formState.errors.description?.message}
-                  />
-                )}
-              />
+            <DrawerBody>
+              <div className="grid items-start gap-x-6 gap-y-3.5 sm:grid-cols-2">
+                <Controller
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <Input
+                      {...field}
+                      autoFocus
+                      autoComplete="off"
+                      placeholder={getDefaultWeekendAnnouncementName()}
+                      label="Назва"
+                      error={form.formState.errors.name?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <Input
+                      {...field}
+                      autoComplete="off"
+                      placeholder="Було оновлення збірки…"
+                      label={
+                        <>
+                          Опис
+                          <Optional />
+                        </>
+                      }
+                    />
+                  )}
+                />
+              </div>
               <Controller
                 control={form.control}
                 name="published"
                 render={({ field }) => (
-                  <div className="flex items-center gap-2">
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
-                    <span className="text-sm">Опубліковано</span>
-                  </div>
-                )}
-              />
-              {/* <Controller
-                control={form.control}
-                name="publishedAt"
-                render={({ field }) => (
-                  <DateInput
-                    {...field}
-                    label="Дата публікації (опційно)"
-                    error={form.formState.errors.publishedAt?.message}
+                  <SwitchRow
+                    title="Опубліковано"
+                    hint="Анонс бачать усі гравці"
+                    checked={field.value}
+                    onChange={field.onChange}
                   />
                 )}
-              /> */}
+              />
 
-              <div className="border-t border-neutral-700 pt-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">Ігри</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      append({
-                        ...defaultGame,
-                        date: isEdit ? '' : getDefaultGameDateByIndex(fields.length),
-                      })
-                    }>
-                    <PlusIcon className="w-4 h-4 mr-1" />
-                    Додати гру
-                  </Button>
-                </div>
-                {form.formState.errors.games?.message && (
-                  <p className="text-sm text-destructive mb-2">{form.formState.errors.games.message}</p>
-                )}
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                  <SortableContext items={fields.map(f => f._fieldId)} strategy={verticalListSortingStrategy}>
-                    <div className="flex flex-col gap-6">
-                      {fields.map((field, index) => (
-                        <SortableGameItem
-                          key={field._fieldId}
-                          id={field._fieldId}
-                          index={index}
-                          form={form}
-                          missionOptions={missionOptions}
-                          sideOptions={sideOptions}
-                          userOptions={userOptions}
-                          getVersionOptionsForMission={getVersionOptionsForMission}
-                          getMissionVersion={getMissionVersion}
-                          getSquadOptionsForSide={getSquadOptionsForSide}
-                          fetchMissionVersions={fetchMissionVersions}
-                          onRemove={() => remove(index)}
-                          canRemove={fields.length > 1}
-                        />
-                      ))}
-                    </div>
-                  </SortableContext>
-                </DndContext>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-[1.1875rem] leading-tight font-bold">Ігри</h3>
+                <Button
+                  type="button"
+                  size="md"
+                  variant="soft"
+                  onClick={() =>
+                    append({ ...defaultGame, date: isEdit ? '' : getDefaultGameDateByIndex(fields.length) })
+                  }>
+                  Додати гру
+                </Button>
               </div>
+              {form.formState.errors.games?.message && (
+                <p role="alert" className="text-[0.9375rem] font-semibold text-red-300">
+                  {form.formState.errors.games.message}
+                </p>
+              )}
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <SortableContext items={fields.map(field => field._fieldId)} strategy={verticalListSortingStrategy}>
+                  <div className="flex flex-col gap-3">
+                    {fields.map((field, index) => (
+                      <WeekendGameFields
+                        key={field._fieldId}
+                        id={field._fieldId}
+                        index={index}
+                        form={form}
+                        missionOptions={missionOptions}
+                        sideOptions={sideOptions}
+                        adminOptions={adminOptions}
+                        isLoadingOptions={isLoadingOptions}
+                        getMissionVersions={getMissionVersions}
+                        fetchMissionVersions={fetchMissionVersions}
+                        getSquadOptions={getSquadOptions}
+                        onRemove={() => remove(index)}
+                        canRemove={fields.length > 1}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
             </DrawerBody>
 
-            <DrawerFooter className="border-t border-white/10 pt-4 sm:flex-row sm:justify-between">
-              <Button variant="outline" type="button" onClick={() => state.modal.close()}>
-                Скасувати
-              </Button>
-              <Button type="submit" disabled={state.loader.isLoading}>
-                {isEdit ? 'Зберегти' : 'Створити'}
-              </Button>
-            </DrawerFooter>
+            <FormFooter
+              submitLabel={isEdit ? 'Зберегти' : 'Створити'}
+              isLoading={isLoading}
+              onCancel={state.modal.close}
+            />
           </form>
         </DrawerContent>
       </Drawer>
 
-      <Dialog open={state.modal.isOpen && state.modal?.payload?.mode === 'delete'} onOpenChange={state.modal.switch}>
-        <DialogOverlay />
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Видалити анонс{' '}
-              {state.modal?.payload?.weekend?.name ? (
-                <span className="text-green-500">{state.modal.payload.weekend.name}</span>
-              ) : (
-                <span className="text-muted-foreground">(без назви)</span>
-              )}
-              ?
-            </DialogTitle>
-          </DialogHeader>
+      <ConfirmDialog
+        open={isOpen && payload?.mode === 'delete'}
+        onOpenChange={state.modal.switch}
+        title="Видалити анонс?"
+        confirmLabel="Видалити"
+        danger
+        isLoading={isLoading}
+        onConfirm={() => void state.deleteWeekend(payload?.weekend?.id ?? '', onDeleteSuccess)}>
+        <DialogLead>Анонс {weekendName} зникне разом з усіма іграми. Цю дію не можна скасувати.</DialogLead>
+      </ConfirmDialog>
 
-          <div className="flex justify-between mt-4">
-            <Button variant="outline" onClick={() => state.modal.close()}>
-              Скасувати
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                state.deleteWeekend(state.modal?.payload?.weekend?.id ?? '', onDeleteSuccess);
-              }}>
-              Видалити
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={state.modal.isOpen && state.modal?.payload?.mode === 'announce'} onOpenChange={state.modal.switch}>
-        <DialogOverlay />
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Надіслати сповіщення</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Надіслати анонс{' '}
-            {state.modal?.payload?.weekend?.name ? (
-              <span className="text-green-500">«{state.modal.payload.weekend.name}»</span>
-            ) : (
-              <span className="text-muted-foreground">(без назви)</span>
-            )}{' '}
-            у вибрані канали?
-          </p>
-          <div className="mt-4 flex flex-col gap-2">
-            <button
-              type="button"
-              aria-pressed={announceTelegram}
-              className="flex items-center gap-2 text-sm text-zinc-100"
-              onClick={() => setAnnounceTelegram(value => !value)}>
-              <Checkbox checked={announceTelegram} />
-              Telegram
-            </button>
-            <button
-              type="button"
-              aria-pressed={announceDiscord}
-              className="flex items-center gap-2 text-sm text-zinc-100"
-              onClick={() => setAnnounceDiscord(value => !value)}>
-              <Checkbox checked={announceDiscord} />
-              Discord
-            </button>
-          </div>
-          <div className="mt-4 flex justify-between">
-            <Button variant="outline" onClick={() => state.modal.close()}>
-              Скасувати
-            </Button>
-            <Button
-              disabled={
-                state.loader.isLoading ||
-                !state.modal?.payload?.weekend?.id ||
-                (!announceTelegram && !announceDiscord)
-              }
-              onClick={() => {
-                const weekendId = state.modal?.payload?.weekend?.id;
-                if (weekendId) {
-                  void state.announceWeekend(weekendId, {
-                    telegram: announceTelegram,
-                    discord: announceDiscord,
-                  });
-                }
-              }}>
-              Надіслати
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AnnounceDialog
+        open={isOpen && payload?.mode === 'announce'}
+        onOpenChange={state.modal.switch}
+        isLoading={isLoading}
+        onSend={channels => {
+          if (payload?.weekend?.id) void state.announceWeekend(payload.weekend.id, channels);
+        }}>
+        Анонс {weekendName} надійде у вибрані канали.
+      </AnnounceDialog>
     </>
   );
 });
