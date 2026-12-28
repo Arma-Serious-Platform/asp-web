@@ -159,7 +159,7 @@ export const MobileUpcomingGames: FC<{ isMenuOpen: boolean; onNavigate: () => vo
     if (upcomingGamesState.isLoaded && upcomingGamesState.games.length === 0) return null;
 
     return (
-      <div className="mt-3 rounded-lg border border-white/10 bg-black/60">
+      <div className="mt-2 rounded-2xl bg-white/5.5">
         <button
           type="button"
           aria-expanded={isExpanded}
