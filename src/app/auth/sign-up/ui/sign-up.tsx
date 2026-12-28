@@ -1,23 +1,25 @@
 'use client';
 
-import { ROUTES } from '@/shared/config/routes';
-import { SignUpDto } from '@/shared/sdk/types';
-import { Button } from '@/shared/ui/atoms/button';
-import { Input } from '@/shared/ui/atoms/input';
 import { zodResolver } from '@hookform/resolvers/zod';
-import classNames from 'classnames';
-import { LoaderIcon } from 'lucide-react';
-import Link from 'next/link';
-import { FC, useEffect } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { signUpState, SignUpState } from '../state/sign-up.state';
-import { nicknameSchema } from '@/shared/lib/nickname-schema';
-import { PASSWORD_REQUIREMENTS_HINT, passwordSchema } from '@/shared/lib/password-schema';
+import { observer } from 'mobx-react-lite';
+import { FC, useEffect, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
-type FormData = SignUpDto & {
-  rePassword: string;
-};
+import { ROUTES } from '@/shared/config/routes';
+import { nicknameSchema } from '@/shared/lib/nickname-schema';
+import { passwordSchema } from '@/shared/lib/password-schema';
+
+import { registerField } from '../../lib/register-field';
+import { AuthNotice, getApiMessage, getFailureNotice } from '../../lib/request-error';
+import { AuthSplitCard, AuthSplitContent } from '../../ui/auth-card';
+import { AuthLink, AuthTabs, SubmitButton } from '../../ui/auth-controls';
+import { AuthField, PasswordField } from '../../ui/auth-field';
+import { NoticeBox } from '../../ui/auth-notice';
+import { LetterEmail, LetterSent } from '../../ui/letter-sent';
+import { PasswordRequirements } from '../../ui/password-requirements';
+import { StartSteps } from '../../ui/start-steps';
+import { signUpState, SignUpState } from '../state/sign-up.state';
 
 const signUpSchema = z
   .object({
@@ -31,115 +33,114 @@ const signUpSchema = z
     path: ['rePassword'],
   });
 
-const SignUpForm: FC<{
-  className?: string;
-  state?: SignUpState;
-}> = ({ className, state = signUpState }) => {
-  const form = useForm<FormData>({
-    mode: 'onTouched',
-    defaultValues: {
-      nickname: '',
-      email: '',
-      password: '',
-      rePassword: '',
-    },
-    resolver: zodResolver(signUpSchema) as any,
+type SignUpValues = z.infer<typeof signUpSchema>;
+
+/** API не каже, що саме зайняте: нікнейм чи email. */
+const USER_EXISTS_NOTICE: AuthNotice = {
+  title: 'Такий нікнейм або email уже зайнятий',
+  text: (
+    <>
+      Якщо це ваш акаунт, <AuthLink href={ROUTES.auth.login}>увійдіть</AuthLink> або{' '}
+      <AuthLink href={ROUTES.auth.forgotPassword}>відновіть пароль</AuthLink>.
+    </>
+  ),
+};
+
+const Fields: FC<{ state: SignUpState }> = ({ state }) => {
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
+  const form = useForm<SignUpValues>({
+    defaultValues: { nickname: '', email: '', password: '', rePassword: '' },
+    resolver: zodResolver(signUpSchema),
   });
+  const { errors, isSubmitting } = form.formState;
+  const password = useWatch({ control: form.control, name: 'password' });
 
-  const { isValid, isSubmitting } = form.formState;
+  const onSubmit = async ({ nickname, email, password }: SignUpValues) => {
+    setNotice(null);
 
-  const onSubmit = async (data: FormData) => {
     try {
-      await state.signUp({
-        email: data.email,
-        nickname: data.nickname.trim(),
-        password: data.password,
-      });
-      state.setSuccessEmail(data.email);
+      await state.signUp({ nickname, email, password });
+      state.setSuccessEmail(email);
     } catch (error) {
-      if (error?.response?.data?.message === 'User already exists') {
-        form.setError('nickname', { message: 'Такий користувач вже існує' });
-      }
+      setNotice(
+        getApiMessage(error) === 'User already exists'
+          ? USER_EXISTS_NOTICE
+          : getFailureNotice(error, { title: 'Не вдалося зареєструватися', wait: 'годину' }),
+      );
     }
   };
 
-  useEffect(() => {
-    return () => {
-      state.reset();
-    };
-  }, [state]);
-
-  if (state.successEmail) {
-    return (
-      <div className="flex flex-col gap-2 bg-card/70 p-4 w-full max-w-lg">
-        <p className="text-center">
-          На електронну пошту <span className="text-primary">{state.successEmail}</span> <br />
-          відправлено лист для підтвердження.
-        </p>
-
-        <div className="flex flex-col gap-2 text-sm text-center">
-          <p className="text-neutral-400">Якщо ви не знайдете лист, перевірте папку &quot;Спам&quot;.</p>
-        </div>
-
-        {state.successEmail.endsWith('@gmail.com') && (
-          <Link className="text-center mt-2" href={`https://mail.google.com/mail`} target="_blank">
-            <Button className="uppercase" size="lg">
-              Відкрити Gmail
-            </Button>
-          </Link>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div className={classNames('max-w-lg flex flex-col paper p-4', className)}>
-      <h2 className="text-2xl font-bold mb-4 text-center">Створити аккаунт</h2>
+    <>
+      <AuthTabs current="signup" />
+      <h1 className="sr-only">Реєстрація</h1>
+      {notice && <NoticeBox {...notice} className="mb-4" />}
 
-      <form className="flex flex-col gap-4" onSubmit={form.handleSubmit(onSubmit)}>
-        <Controller
-          control={form.control}
-          name="nickname"
-          render={({ field }) => (
-            <Input {...field} label="Позивний" autoFocus error={form.formState.errors.nickname?.message} />
-          )}
-        />
-        <Controller
-          control={form.control}
-          name="email"
-          render={({ field }) => <Input {...field} label="Email" error={form.formState.errors.email?.message} />}
-        />
-
-        <Controller
-          control={form.control}
-          name="password"
-          render={({ field }) => (
-            <div className="flex flex-col gap-1">
-              <Input {...field} type="password" label="Пароль" error={form.formState.errors.password?.message} />
-              <p className="text-xs text-zinc-500">{PASSWORD_REQUIREMENTS_HINT}</p>
-            </div>
-          )}
-        />
-
-        <Controller
-          control={form.control}
-          name="rePassword"
-          render={({ field }) => (
-            <Input
-              {...field}
-              type="password"
-              label="Повторіть пароль"
-              error={form.formState.errors.rePassword?.message}
-            />
-          )}
-        />
-
-        <Button className="uppercase" type="submit" disabled={isSubmitting || !isValid}>
-          {isSubmitting ? <LoaderIcon className="size-4 animate-spin" /> : 'Зареєструватися'}
-        </Button>
+      <form noValidate className="grid gap-3.5" onSubmit={form.handleSubmit(onSubmit)}>
+        <div className="grid items-start gap-3.5 min-[560px]:grid-cols-2">
+          <AuthField
+            autoFocus
+            label="Нікнейм"
+            hint="Такий самий нікнейм має бути у грі"
+            autoComplete="nickname"
+            spellCheck={false}
+            error={errors.nickname?.message}
+            {...registerField(form, 'nickname')}
+          />
+          <AuthField
+            label="Email"
+            hint="Надішлемо лист для підтвердження"
+            type="email"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...registerField(form, 'email')}
+          />
+        </div>
+        <div className="grid items-start gap-3.5 min-[560px]:grid-cols-2">
+          <PasswordField
+            label="Пароль"
+            autoComplete="new-password"
+            error={errors.password?.message}
+            {...registerField(form, 'password', 'rePassword')}
+          />
+          <PasswordField
+            label="Повторіть пароль"
+            autoComplete="new-password"
+            error={errors.rePassword?.message}
+            {...registerField(form, 'rePassword')}
+          />
+        </div>
+        <PasswordRequirements password={password} />
+        <SubmitButton isLoading={isSubmitting}>Зареєструватися</SubmitButton>
       </form>
-    </div>
+    </>
   );
 };
 
-export { SignUpForm };
+export const SignUpForm: FC<{ state?: SignUpState }> = observer(({ state = signUpState }) => {
+  const { successEmail } = state;
+
+  useEffect(() => () => state.reset(), [state]);
+
+  return (
+    <AuthSplitCard>
+      <StartSteps current={successEmail ? 2 : 1} />
+      <AuthSplitContent>
+        {successEmail ? (
+          <LetterSent
+            title="Перевірте пошту"
+            text={
+              <>
+                Ми надіслали лист для підтвердження на <LetterEmail email={successEmail} />
+              </>
+            }
+            timeNote="Посилання діє 10 хвилин. Не встигли? Увійдіть на сайт, і ми надішлемо нове."
+            email={successEmail}
+          />
+        ) : (
+          <Fields state={state} />
+        )}
+      </AuthSplitContent>
+    </AuthSplitCard>
+  );
+});

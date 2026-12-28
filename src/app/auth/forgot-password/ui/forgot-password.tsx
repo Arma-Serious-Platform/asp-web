@@ -1,89 +1,106 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
+import { isAxiosError } from 'axios';
+import { observer } from 'mobx-react-lite';
+import { FC, useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+
 import { ROUTES } from '@/shared/config/routes';
 import { ForgotPasswordDto } from '@/shared/sdk/types';
-import { Button } from '@/shared/ui/atoms/button';
-import { Input } from '@/shared/ui/atoms/input';
-import { zodResolver } from '@hookform/resolvers/zod';
-import classNames from 'classnames';
-import { LoaderIcon } from 'lucide-react';
-import Link from 'next/link';
-import { FC, useEffect } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+
+import { registerField } from '../../lib/register-field';
+import { AuthNotice, getFailureNotice } from '../../lib/request-error';
+import { AuthCard, AuthText, AuthTitle } from '../../ui/auth-card';
+import { AUTH_TAP_AREA_CLASS_NAME, AuthLink, SubmitButton } from '../../ui/auth-controls';
+import { AuthField } from '../../ui/auth-field';
+import { NoticeBox } from '../../ui/auth-notice';
+import { LetterEmail, LetterSent } from '../../ui/letter-sent';
 import { forgotPasswordState, ForgotPasswordState } from '../state/forgot-password.state';
-import { z } from 'zod';
-import { View } from '@/features/view';
 
 const forgotPasswordSchema = z.object({
   email: z.string().min(1, "Обов'язкове поле").email('Неправильний формат email'),
 });
 
-const ForgotPasswordForm: FC<{
-  className?: string;
-  state?: ForgotPasswordState;
-}> = ({ className, state = forgotPasswordState }) => {
+export const ForgotPasswordForm: FC<{ state?: ForgotPasswordState }> = observer(({ state = forgotPasswordState }) => {
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
   const form = useForm<ForgotPasswordDto>({
-    mode: 'onTouched',
-    defaultValues: {
-      email: '',
-    },
+    defaultValues: { email: '' },
     resolver: zodResolver(forgotPasswordSchema),
   });
+  const { errors, isSubmitting } = form.formState;
 
-  const { isValid, isSubmitting } = form.formState;
-  const { email } = form.watch();
+  useEffect(() => () => state.reset(), [state]);
 
   const onSubmit = async (data: ForgotPasswordDto) => {
+    setNotice(null);
+
     try {
       await state.forgotPassword(data);
     } catch (error) {
-      console.error(error);
+      if (isAxiosError(error) && error.response?.status === 404) {
+        form.setError('email', { message: 'Акаунта з таким email немає' }, { shouldFocus: true });
+      } else {
+        setNotice(getFailureNotice(error, { title: 'Не вдалося надіслати лист', wait: 'годину' }));
+      }
     }
   };
 
-  useEffect(() => {
-    return () => {
-      state.reset();
-    };
-  }, [state]);
+  if (state.isSended || state.isAlreadySended) {
+    const email = form.getValues('email');
+
+    return (
+      <AuthCard>
+        {state.isAlreadySended ? (
+          <LetterSent
+            title="Лист уже у вас на пошті"
+            text={
+              <>
+                Ми нещодавно надіслали його на <LetterEmail email={email} />. Скористайтеся посиланням із нього.
+              </>
+            }
+            timeNote="Новий лист можна замовити через 10 хвилин після попереднього."
+            email={email}
+          />
+        ) : (
+          <LetterSent
+            title="Перевірте пошту"
+            text={
+              <>
+                Ми надіслали посилання для нового пароля на <LetterEmail email={email} />
+              </>
+            }
+            timeNote="Посилання діє 10 хвилин."
+            email={email}
+          />
+        )}
+      </AuthCard>
+    );
+  }
 
   return (
-    <div className={classNames('max-w-lg flex flex-col paper p-4', className)}>
-      <h2 className="text-2xl font-bold mb-4 text-center">Відновити пароль</h2>
+    <AuthCard>
+      <AuthTitle>Відновити пароль</AuthTitle>
+      <AuthText>Вкажіть email, з яким реєструвалися. Надішлемо посилання для нового пароля.</AuthText>
+      {notice && <NoticeBox {...notice} className="mt-4" />}
 
-      <View.Condition if={state.isSended || state.isAlreadySended}>
-        <div className="flex flex-col gap-2 text-center justify-center">
-          <p>
-            {state.isAlreadySended
-              ? `На електронну пошту ${email} вже був раніше відправлений лист для відновлення пароля.`
-              : `На електронну пошту ${email} відправлено лист для відновлення пароля.`}
-          </p>
-
-          <View.Condition if={email.endsWith('@gmail.com')}>
-            <Link href={`https://mail.google.com/mail`} target="_blank">
-              <Button className="uppercase" size="lg" variant="outline">
-                Відкрити Gmail
-              </Button>
-            </Link>
-          </View.Condition>
-        </div>
-      </View.Condition>
-
-      <View.Condition if={!state.isSended && !state.isAlreadySended}>
-        <form className="flex flex-col gap-4" onSubmit={form.handleSubmit(onSubmit)}>
-          <Controller
-            control={form.control}
-            name="email"
-            render={({ field }) => <Input {...field} label="Email" error={form.formState.errors.email?.message} />}
-          />
-
-          <Button className="uppercase" type="submit" disabled={isSubmitting || !isValid}>
-            {isSubmitting ? <LoaderIcon className="size-4 animate-spin" /> : 'Відновити пароль'}
-          </Button>
-        </form>
-      </View.Condition>
-    </div>
+      <form noValidate className="mt-4.5 grid gap-3.5" onSubmit={form.handleSubmit(onSubmit)}>
+        <AuthField
+          autoFocus
+          label="Email"
+          type="email"
+          autoComplete="email"
+          error={errors.email?.message}
+          {...registerField(form, 'email')}
+        />
+        <SubmitButton isLoading={isSubmitting}>Надіслати лист</SubmitButton>
+        <p className="text-[15px] leading-[1.3]">
+          <AuthLink href={ROUTES.auth.login} className={AUTH_TAP_AREA_CLASS_NAME}>
+            Назад до входу
+          </AuthLink>
+        </p>
+      </form>
+    </AuthCard>
   );
-};
-
-export { ForgotPasswordForm };
+});

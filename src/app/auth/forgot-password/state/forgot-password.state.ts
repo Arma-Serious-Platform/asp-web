@@ -2,6 +2,8 @@ import { authApi } from '@/shared/sdk';
 import { ForgotPasswordDto } from '@/shared/sdk/types';
 import { makeAutoObservable } from 'mobx';
 
+import { getApiMessage } from '../../lib/request-error';
+
 export class ForgotPasswordState {
   constructor() {
     makeAutoObservable(this);
@@ -24,13 +26,13 @@ export class ForgotPasswordState {
 
       this.setSended(true);
     } catch (error) {
-      if (error?.response?.data?.message === 'Reset password token is still valid') {
+      if (getApiMessage(error) === 'Reset password token is still valid') {
         this.setAlreadySended(true);
 
         return;
       }
 
-      console.error(error);
+      throw error;
     }
   };
 
