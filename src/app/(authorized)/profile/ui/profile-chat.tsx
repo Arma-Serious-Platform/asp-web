@@ -34,7 +34,8 @@ import { UserNicknameText } from '@/entities/user/ui/user-text';
 import { session } from '@/entities/session/session.state';
 import { env } from '@/shared/config/env';
 import { ROUTES } from '@/shared/config/routes';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { AddChatMembersDialog, CreateChatDialog } from './chat-dialogs';
 import { PlayerAvatar } from './profile-elements';
 import { ICON_BUTTON_CLASS_NAME, SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
 
@@ -246,10 +247,7 @@ export const ProfileChat = observer(function ProfileChat({
   const [isMessagesLoading, setIsMessagesLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isCreateChatDialogOpen, setIsCreateChatDialogOpen] = useState(false);
-  const [selectedUserIdsForNewChat, setSelectedUserIdsForNewChat] = useState<string[]>([]);
   const [isCreatingChat, setIsCreatingChat] = useState(false);
-  const [newChatUserSearch, setNewChatUserSearch] = useState('');
-  const [newChatName, setNewChatName] = useState('');
   const [isRenamingChat, setIsRenamingChat] = useState(false);
   const [renameChatName, setRenameChatName] = useState('');
   const [isSavingChatRename, setIsSavingChatRename] = useState(false);
@@ -259,11 +257,9 @@ export const ProfileChat = observer(function ProfileChat({
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isAddMembersDialogOpen, setIsAddMembersDialogOpen] = useState(false);
   const [isAddingMembers, setIsAddingMembers] = useState(false);
-  const [addMembersSearch, setAddMembersSearch] = useState('');
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [messageToDelete, setMessageToDelete] = useState<ChatMessage | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [activeChatParticipantIds, setActiveChatParticipantIds] = useState<string[]>([]);
   const [userByChatId, setUserByChatId] = useState<Record<string, User | undefined>>({});
   const [directChatByUserId, setDirectChatByUserId] = useState<Record<string, string>>({});
@@ -446,95 +442,58 @@ export const ProfileChat = observer(function ProfileChat({
     [bumpChatActivity, currentUserId, directChatByUserId],
   );
 
-  const toggleUserInSelection = useCallback(
-    (userId: string) => {
-      if (!currentUserId) return;
-      if (userId === currentUserId) return;
-      setSelectedUserIdsForNewChat(prev =>
-        prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId],
-      );
-    },
-    [currentUserId],
-  );
-
-  const createSelectedChat = useCallback(async () => {
-    if (!currentUserId) {
-      toast.error('Не вдалося визначити поточного користувача');
-      return;
-    }
-
-    if (!selectedUserIdsForNewChat.includes(currentUserId)) {
-      toast.error('Поточний користувач має бути учасником чату');
-      return;
-    }
-
-    const selectedOtherUserIds = selectedUserIdsForNewChat.filter(id => id !== currentUserId);
-    if (selectedOtherUserIds.length === 0) {
-      toast.error('Оберіть щонайменше одного користувача');
-      return;
-    }
-
-    if (selectedOtherUserIds.length === 1) {
-      const existingDirectChatId = directChatByUserId[selectedOtherUserIds[0]];
-      if (existingDirectChatId) {
-        toast.error('Чат з цим користувачем вже існує');
+  const createSelectedChat = useCallback(
+    async (selectedOtherUserIds: string[], chatName: string) => {
+      if (!currentUserId) {
+        toast.error('Не вдалося визначити поточного користувача');
         return;
       }
-    }
 
-    setIsCreatingChat(true);
-    try {
-      const type = selectedOtherUserIds.length === 1 ? ChatType.DIRECT : ChatType.GROUP;
-      const trimmedName = newChatName.trim();
+      setIsCreatingChat(true);
+      try {
+        const type = selectedOtherUserIds.length === 1 ? ChatType.DIRECT : ChatType.GROUP;
+        const trimmedName = chatName.trim();
 
-      let chat: Chat | null = null;
-      if (type === ChatType.DIRECT) {
-        const otherId = selectedOtherUserIds[0];
-        chat = await createDirectChatOnce(currentUserId, otherId, trimmedName || undefined);
-      } else {
-        const { data } = await chatApi.createChat({
-          type,
-          userIds: selectedUserIdsForNewChat,
-          ...(trimmedName ? { name: trimmedName } : {}),
-        });
-        chat = normalizeChat(data);
-      }
-      if (!chat) return;
-
-      setChats(prev => (prev.some(item => item.id === chat.id) ? prev : [chat, ...prev]));
-      bumpChatActivity(chat.id, chat.updatedAt ?? chat.createdAt);
-
-      if (type === ChatType.DIRECT) {
-        const partnerId = selectedOtherUserIds[0];
-        const partner = allUsers.find(user => user.id === partnerId);
-        if (partner) {
-          setUserByChatId(prev => ({ ...prev, [chat.id]: partner }));
-          setDirectChatByUserId(prev => ({ ...prev, [partner.id]: chat.id }));
+        let chat: Chat | null = null;
+        if (type === ChatType.DIRECT) {
+          const otherId = selectedOtherUserIds[0];
+          chat = await createDirectChatOnce(currentUserId, otherId, trimmedName || undefined);
+        } else {
+          const { data } = await chatApi.createChat({
+            type,
+            userIds: [currentUserId, ...selectedOtherUserIds],
+            ...(trimmedName ? { name: trimmedName } : {}),
+          });
+          chat = normalizeChat(data);
         }
-      } else {
-        await hydrateDirectChatPartners([chat]);
-      }
+        if (!chat) return;
 
-      setActiveChatId(chat.id);
-      setIsChatOpen(true);
-      setIsCreateChatDialogOpen(false);
-      setSelectedUserIdsForNewChat([currentUserId]);
-      setNewChatName('');
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося створити чат');
-    } finally {
-      setIsCreatingChat(false);
-    }
-  }, [
-    allUsers,
-    bumpChatActivity,
-    currentUserId,
-    directChatByUserId,
-    hydrateDirectChatPartners,
-    newChatName,
-    selectedUserIdsForNewChat,
-  ]);
+        setChats(prev => (prev.some(item => item.id === chat.id) ? prev : [chat, ...prev]));
+        bumpChatActivity(chat.id, chat.updatedAt ?? chat.createdAt);
+
+        if (type === ChatType.DIRECT) {
+          const partnerId = selectedOtherUserIds[0];
+          const partner = allUsers.find(user => user.id === partnerId);
+          if (partner) {
+            setUserByChatId(prev => ({ ...prev, [chat.id]: partner }));
+            setDirectChatByUserId(prev => ({ ...prev, [partner.id]: chat.id }));
+          }
+        } else {
+          await hydrateDirectChatPartners([chat]);
+        }
+
+        setActiveChatId(chat.id);
+        setIsChatOpen(true);
+        setIsCreateChatDialogOpen(false);
+      } catch (error) {
+        console.error(error);
+        toast.error('Не вдалося створити чат');
+      } finally {
+        setIsCreatingChat(false);
+      }
+    },
+    [allUsers, bumpChatActivity, currentUserId, hydrateDirectChatPartners],
+  );
 
   const startRenameChat = useCallback(() => {
     if (!activeChat) return;
@@ -645,24 +604,25 @@ export const ProfileChat = observer(function ProfileChat({
     }
   }, []);
 
-  const addSelectedMembers = useCallback(async () => {
-    if (!activeChatId || selectedMemberIds.length === 0) return;
+  const addMembers = useCallback(
+    async (userIds: string[]) => {
+      if (!activeChatId || !userIds.length) return;
 
-    setIsAddingMembers(true);
-    try {
-      await chatApi.addChatMembers(activeChatId, { userIds: selectedMemberIds });
-      await loadActiveChatParticipants(activeChatId);
-      setSelectedMemberIds([]);
-      setAddMembersSearch('');
-      setIsAddMembersDialogOpen(false);
-      toast.success('Учасників додано');
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося додати учасників');
-    } finally {
-      setIsAddingMembers(false);
-    }
-  }, [activeChatId, loadActiveChatParticipants, selectedMemberIds]);
+      setIsAddingMembers(true);
+      try {
+        await chatApi.addChatMembers(activeChatId, { userIds });
+        await loadActiveChatParticipants(activeChatId);
+        setIsAddMembersDialogOpen(false);
+        toast.success('Учасників додано');
+      } catch (error) {
+        console.error(error);
+        toast.error('Не вдалося додати учасників');
+      } finally {
+        setIsAddingMembers(false);
+      }
+    },
+    [activeChatId, loadActiveChatParticipants],
+  );
 
   useEffect(() => {
     const loadChats = async () => {
@@ -770,34 +730,11 @@ export const ProfileChat = observer(function ProfileChat({
   }, [addOrActivateDirectChat, allUsers, initialUserId, onInitialUserHandled]);
 
   const activeChatUser = activeChatId ? userByChatId[activeChatId] : undefined;
-  const selectedOtherUsersForNewChat = useMemo(
-    () => allUsers.filter(user => user.id !== currentUserId && selectedUserIdsForNewChat.includes(user.id)),
-    [allUsers, currentUserId, selectedUserIdsForNewChat],
+  const otherUsers = useMemo(() => allUsers.filter(user => user.id !== currentUserId), [allUsers, currentUserId]);
+  const usersOutsideChat = useMemo(
+    () => otherUsers.filter(user => !activeChatParticipantIds.includes(user.id)),
+    [activeChatParticipantIds, otherUsers],
   );
-
-  const currentUser = useMemo(() => allUsers.find(user => user.id === currentUserId), [allUsers, currentUserId]);
-  const filteredUsersForNewChat = useMemo(() => {
-    const query = newChatUserSearch.trim().toLowerCase();
-    return allUsers
-      .filter(user => user.id !== currentUserId)
-      .filter(user => {
-        if (!query) return true;
-        return user.nickname.toLowerCase().includes(query);
-      });
-  }, [allUsers, currentUserId, newChatUserSearch]);
-
-  const filteredUsersForAddMembers = useMemo(() => {
-    const query = addMembersSearch.trim().toLowerCase();
-    const activeIds = new Set(activeChatParticipantIds);
-
-    return allUsers
-      .filter(user => user.id !== currentUserId)
-      .filter(user => !activeIds.has(user.id))
-      .filter(user => {
-        if (!query) return true;
-        return user.nickname.toLowerCase().includes(query) || user.email.toLowerCase().includes(query);
-      });
-  }, [activeChatParticipantIds, addMembersSearch, allUsers, currentUserId]);
 
   const resolveChatTitle = (chat: Chat) => {
     if (chat.name) return chat.name;
@@ -805,6 +742,8 @@ export const ProfileChat = observer(function ProfileChat({
     if (directUser) return directUser.nickname;
     return `Чат #${chat.id.slice(0, 8)}`;
   };
+  const activeChatTitle = activeChat ? resolveChatTitle(activeChat) : '';
+  const messageSentAt = messageToDelete && dayjs(messageToDelete.createdAt ?? messageToDelete.updatedAt);
 
   useEffect(() => {
     activeChatIdRef.current = activeChatId;
@@ -972,9 +911,6 @@ export const ProfileChat = observer(function ProfileChat({
                 toast.error('Не вдалося визначити поточного користувача');
                 return;
               }
-              setSelectedUserIdsForNewChat([currentUserId]);
-              setNewChatUserSearch('');
-              setNewChatName('');
               setIsCreateChatDialogOpen(true);
             }}>
             <PlusIcon className="size-5" />
@@ -1088,11 +1024,7 @@ export const ProfileChat = observer(function ProfileChat({
                       className={ICON_BUTTON_CLASS_NAME}
                       title="Додати учасників"
                       aria-label="Додати учасників"
-                      onClick={() => {
-                        setSelectedMemberIds([]);
-                        setAddMembersSearch('');
-                        setIsAddMembersDialogOpen(true);
-                      }}>
+                      onClick={() => setIsAddMembersDialogOpen(true)}>
                       <UserPlusIcon className="size-4" />
                     </Button>
                   )}
@@ -1274,193 +1206,80 @@ export const ProfileChat = observer(function ProfileChat({
         </section>
       </div>
 
-      <Dialog open={isCreateChatDialogOpen} onOpenChange={setIsCreateChatDialogOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Створити чат</DialogTitle>
-          </DialogHeader>
+      <CreateChatDialog
+        open={isCreateChatDialogOpen}
+        onOpenChange={setIsCreateChatDialogOpen}
+        users={otherUsers}
+        isLoading={isCreatingChat}
+        hasDirectChat={userId => Boolean(directChatByUserId[userId])}
+        onOpenDirectChat={user => {
+          setIsCreateChatDialogOpen(false);
+          void addOrActivateDirectChat(user);
+        }}
+        onCreate={(userIds, name) => void createSelectedChat(userIds, name)}
+      />
 
-          <div className="space-y-3">
-            <Input
-              value={newChatName}
-              onChange={event => setNewChatName(event.target.value)}
-              placeholder="Назва чату"
-              label="Назва чату"
-              disabled={isCreatingChat}
-            />
-            <div className="rounded-md border border-white/10 bg-black/30 p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                Учасники (ви додані за замовчуванням)
-              </div>
-              <ul className="space-y-1">
-                <li className="flex items-center gap-2 text-sm text-zinc-200">
-                  <UsersIcon className="size-4 text-zinc-400" />
-                  {currentUser?.nickname ?? 'Ви'}
-                </li>
-                {selectedOtherUsersForNewChat.map(user => (
-                  <li key={user.id} className="flex items-center gap-2 text-sm text-zinc-200">
-                    <UsersIcon className="size-4 text-zinc-400" />
-                    {user.nickname}
-                  </li>
-                ))}
-              </ul>
-            </div>
+      <AddChatMembersDialog
+        open={isAddMembersDialogOpen}
+        onOpenChange={setIsAddMembersDialogOpen}
+        users={usersOutsideChat}
+        isLoading={isAddingMembers}
+        chatTitle={activeChatTitle}
+        onAdd={userIds => void addMembers(userIds)}
+      />
 
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                Список користувачів
-              </div>
-              <input
-                value={newChatUserSearch}
-                onChange={event => setNewChatUserSearch(event.target.value)}
-                placeholder="Пошук користувача..."
-                className="mb-2 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-primary/60"
-              />
-              <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-                {filteredUsersForNewChat.length === 0 ? (
-                  <div className="px-2 py-2 text-xs text-zinc-500">Користувачів не знайдено</div>
-                ) : (
-                  filteredUsersForNewChat.map(user => {
-                    const isSelected = selectedUserIdsForNewChat.includes(user.id);
-                    return (
-                      <Button
-                        key={user.id}
-                        variant={isSelected ? 'default' : 'ghost'}
-                        className="h-auto w-full justify-start px-2 py-2 text-left"
-                        onClick={() => toggleUserInSelection(user.id)}>
-                        <div className="flex min-w-0 items-center gap-2">
-                          <UsersIcon className="size-4 shrink-0" />
-                          <span className="truncate text-xs">{user.nickname}</span>
-                        </div>
-                      </Button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateChatDialogOpen(false)} disabled={isCreatingChat}>
-              Скасувати
-            </Button>
-            <Button onClick={createSelectedChat} disabled={isCreatingChat}>
-              {isCreatingChat ? 'Створення...' : 'Створити'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
+      <ConfirmDialog
         open={Boolean(messageToDelete)}
         onOpenChange={open => {
           if (!open && !isDeletingMessage) {
             setMessageToDelete(null);
           }
-        }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Видалити повідомлення?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-zinc-400">
-            Ця дія незворотна. Повідомлення буде видалено для всіх учасників чату.
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setMessageToDelete(null)} disabled={isDeletingMessage}>
-              Скасувати
-            </Button>
-            <Button className="bg-red-600 hover:bg-red-500" onClick={confirmDeleteMessage} disabled={isDeletingMessage}>
-              {isDeletingMessage ? <LoaderIcon className="size-4 animate-spin" /> : 'Видалити'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isConfirmLeaveOpen} onOpenChange={setIsConfirmLeaveOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Вийти з чату?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-zinc-400">Ви більше не бачитимете цей чат. Творець чату зможе додати вас знову.</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsConfirmLeaveOpen(false)} disabled={isLeavingChat}>
-              Скасувати
-            </Button>
-            <Button onClick={handleLeaveChat} disabled={isLeavingChat}>
-              {isLeavingChat ? <LoaderIcon className="size-4 animate-spin" /> : 'Вийти'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isConfirmDeleteOpen} onOpenChange={setIsConfirmDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Видалити чат?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-zinc-400">
-            Чат і всі повідомлення будуть видалені для всіх учасників. Цю дію не можна скасувати.
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsConfirmDeleteOpen(false)} disabled={isDeletingChat}>
-              Скасувати
-            </Button>
-            <Button className="bg-red-600 hover:bg-red-500" onClick={handleDeleteChat} disabled={isDeletingChat}>
-              {isDeletingChat ? <LoaderIcon className="size-4 animate-spin" /> : 'Видалити'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isAddMembersDialogOpen} onOpenChange={setIsAddMembersDialogOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Додати учасників</DialogTitle>
-          </DialogHeader>
-
-          <input
-            value={addMembersSearch}
-            onChange={event => setAddMembersSearch(event.target.value)}
-            placeholder="Пошук користувача..."
-            className="mb-2 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-primary/60"
-          />
-
-          <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-            {filteredUsersForAddMembers.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-zinc-500">Користувачів не знайдено</div>
-            ) : (
-              filteredUsersForAddMembers.map(user => {
-                const isSelected = selectedMemberIds.includes(user.id);
-                return (
-                  <Button
-                    key={user.id}
-                    variant={isSelected ? 'default' : 'ghost'}
-                    className="h-auto w-full justify-start px-2 py-2 text-left"
-                    onClick={() => {
-                      setSelectedMemberIds(prev =>
-                        prev.includes(user.id) ? prev.filter(id => id !== user.id) : [...prev, user.id],
-                      );
-                    }}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <UsersIcon className="size-4 shrink-0" />
-                      <span className="truncate text-xs">{user.nickname}</span>
-                    </div>
-                  </Button>
-                );
-              })
-            )}
+        }}
+        title="Видалити повідомлення?"
+        confirmLabel="Видалити"
+        danger
+        isLoading={isDeletingMessage}
+        onConfirm={() => void confirmDeleteMessage()}>
+        {messageToDelete && (
+          <div className="mb-2 rounded-[14px] bg-black/35 px-4 py-3 wrap-anywhere">
+            <span className="block text-[0.9375rem] text-zinc-400">
+              {['Ви', messageSentAt?.isValid() && messageSentAt.format('DD.MM.YYYY HH:mm')].filter(Boolean).join(', ')}
+            </span>
+            <p className="line-clamp-4 text-[1.0625rem] leading-snug whitespace-pre-line">
+              {getMessagePreview(messageToDelete)}
+            </p>
           </div>
+        )}
+        <DialogLead>Воно зникне для всіх учасників чату. Цю дію не можна скасувати.</DialogLead>
+      </ConfirmDialog>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddMembersDialogOpen(false)} disabled={isAddingMembers}>
-              Скасувати
-            </Button>
-            <Button onClick={addSelectedMembers} disabled={isAddingMembers || selectedMemberIds.length === 0}>
-              {isAddingMembers ? <LoaderIcon className="size-4 animate-spin" /> : 'Додати'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={isConfirmLeaveOpen}
+        onOpenChange={setIsConfirmLeaveOpen}
+        title="Вийти з чату?"
+        confirmLabel="Вийти з чату"
+        danger
+        isLoading={isLeavingChat}
+        onConfirm={() => void handleLeaveChat()}>
+        <DialogLead>
+          Ви більше не бачитимете чат <b className="text-white">«{activeChatTitle}»</b>. Творець чату зможе додати вас
+          знову.
+        </DialogLead>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={isConfirmDeleteOpen}
+        onOpenChange={setIsConfirmDeleteOpen}
+        title="Видалити чат?"
+        confirmLabel="Видалити чат"
+        danger
+        isLoading={isDeletingChat}
+        onConfirm={() => void handleDeleteChat()}>
+        <DialogLead>
+          Чат <b className="text-white">«{activeChatTitle}»</b> і всі повідомлення зникнуть для всіх учасників.
+        </DialogLead>
+        <DialogLead>Цю дію не можна скасувати.</DialogLead>
+      </ConfirmDialog>
     </div>
   );
 });

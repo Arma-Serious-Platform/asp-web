@@ -2,12 +2,13 @@
 
 import { FC, useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
-import { LoaderIcon } from 'lucide-react';
 
+import { session } from '@/entities/session/session.state';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
 import { UserNicknameText } from '@/entities/user/ui/user-text';
 import { SquadJoinRequest } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
 import { cn } from '@/shared/utils/cn';
 import { SquadJoinRequestsState } from '../state/join-requests.state';
 import { PlayerAvatar } from './profile-elements';
@@ -24,7 +25,8 @@ const SquadJoinRequestConfirmModal: FC<{
 }> = observer(({ model, onChanged }) => {
   const payload = model.confirmVisibility.payload;
   const isAccept = payload?.action === 'accept';
-  const userName = payload?.request.user.nickname;
+  const request = payload?.request;
+  const squadTag = session.user?.data?.squad?.tag;
 
   const handleConfirm = async () => {
     if (!payload) return;
@@ -42,52 +44,36 @@ const SquadJoinRequestConfirmModal: FC<{
   };
 
   return (
-    <Dialog open={model.confirmVisibility.isOpen} onOpenChange={model.confirmVisibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isAccept ? 'Прийняти заявку?' : 'Відхилити заявку?'}</DialogTitle>
-        </DialogHeader>
-
-        {payload && (
-          <p className="text-sm text-zinc-400">
+    <ConfirmDialog
+      open={model.confirmVisibility.isOpen}
+      onOpenChange={model.confirmVisibility.switch}
+      title={isAccept ? 'Прийняти заявку?' : 'Відхилити заявку?'}
+      confirmLabel={isAccept ? 'Прийняти' : 'Відхилити'}
+      danger={!isAccept}
+      isLoading={model.actionLoader.isLoading}
+      onConfirm={() => void handleConfirm()}>
+      {request && (
+        <>
+          <PlayerSubject user={request.user} />
+          <DialogLead>
+            <b className="text-white">{request.user.nickname}</b>{' '}
             {isAccept ? (
               <>
-                Користувач <span className="font-medium text-zinc-200">{userName}</span> приєднається до вашого загону.
+                приєднається до загону як рекрут
+                {squadTag && (
+                  <>
+                    , з тегом <b className="text-white">[~{squadTag}~]</b>
+                  </>
+                )}
+                . Роль можна змінити пізніше.
               </>
             ) : (
-              <>
-                Заявку користувача <span className="font-medium text-zinc-200">{userName}</span> буде відхилено.
-              </>
+              'не приєднається до вашого загону.'
             )}
-          </p>
-        )}
-
-        <div className="mt-4 flex justify-between">
-          <Button
-            variant="outline"
-            onClick={() => model.confirmVisibility.close()}
-            disabled={model.actionLoader.isLoading}>
-            Скасувати
-          </Button>
-          <Button
-            variant={isAccept ? 'default' : 'destructive'}
-            onClick={handleConfirm}
-            disabled={model.actionLoader.isLoading}>
-            {model.actionLoader.isLoading ? (
-              <>
-                <LoaderIcon className="size-4 animate-spin" />
-                {isAccept ? 'Прийняття...' : 'Відхилення...'}
-              </>
-            ) : isAccept ? (
-              'Прийняти'
-            ) : (
-              'Відхилити'
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          </DialogLead>
+        </>
+      )}
+    </ConfirmDialog>
   );
 });
 

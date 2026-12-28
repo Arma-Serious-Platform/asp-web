@@ -12,7 +12,7 @@ import { Squad, UpdateMySquadDto } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
 import { Input, NumericInput } from '@/shared/ui/atoms/input';
 import { Switch } from '@/shared/ui/atoms/switch';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
 import { CropperWithZoom } from '@/shared/ui/organisms/cropper-with-zoom';
 import { base64ToFile, ensureValidUploadFile, resolveUploadFileFromInput } from '@/shared/utils/file';
 import { SocialsForm } from '@/features/user/change-socials';
@@ -153,6 +153,8 @@ export const UpdateMySquadForm: FC<UpdateMySquadFormProps> = ({ squad, onUpdated
 
   const handleLogoChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = resolveUploadFileFromInput(event.target.files?.[0], event.currentTarget);
+    // Те саме фото можна обрати знову.
+    event.target.value = '';
 
     if (!file) return;
 
@@ -185,41 +187,36 @@ export const UpdateMySquadForm: FC<UpdateMySquadFormProps> = ({ squad, onUpdated
   return (
     <>
       <Dialog open={cropperOpen} onOpenChange={handleCloseCropper}>
-        <DialogOverlay />
-        <DialogContent>
+        <DialogContent aria-describedby={undefined} className="max-w-115">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Обрізати лого загону</DialogTitle>
+            <DialogTitle>Змінити лого загону</DialogTitle>
           </DialogHeader>
-
-          <div className="flex flex-col gap-3 overflow-hidden">
-            {logoToCropPreview && (
-              <CropperWithZoom
-                ref={cropperRef}
-                className="h-64 rounded-sm"
-                src={logoToCropPreview}
-                imageRestriction={ImageRestriction.stencil}
-                stencilProps={{
-                  handlers: false,
-                  lines: true,
-                  movable: false,
-                  resizable: false,
-                }}
-                stencilSize={{
-                  height: 256,
-                  width: 256,
-                }}
-              />
-            )}
-
-            <div className="flex justify-between gap-2">
-              <Button type="button" variant="outline" onClick={() => handleCloseCropper(false)}>
-                Скасувати
-              </Button>
-              <Button type="button" onClick={handleSaveCroppedLogo} disabled={!logoToCropPreview}>
-                Застосувати
-              </Button>
-            </div>
-          </div>
+          {logoToCropPreview && (
+            <CropperWithZoom
+              ref={cropperRef}
+              className="h-72"
+              src={logoToCropPreview}
+              imageRestriction={ImageRestriction.stencil}
+              stencilProps={{
+                handlers: false,
+                lines: true,
+                movable: false,
+                resizable: false,
+              }}
+              stencilSize={{
+                height: 256,
+                width: 256,
+              }}
+            />
+          )}
+          <DialogFooter className="justify-between sm:justify-between">
+            <Button type="button" variant="soft" onClick={() => logoInputRef.current?.click()}>
+              Інше фото
+            </Button>
+            <Button type="button" onClick={handleSaveCroppedLogo} disabled={!logoToCropPreview}>
+              Застосувати
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

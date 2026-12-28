@@ -1,12 +1,12 @@
 'use client';
 
 import { Button } from '@/shared/ui/atoms/button';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { Subject } from '@/shared/ui/moleculas/subject';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
 import { FC } from 'react';
 import { observer } from 'mobx-react-lite';
 import { AcceptOrRejectInviteState, acceptOrRejectInviteState } from '../state/accept-or-reject-invite.state';
 import { SquadInvitation } from '@/shared/sdk/types';
-import { LoaderIcon } from 'lucide-react';
 import { MessageContent } from '@/entities/comment/lexical-message';
 import { SquadModel } from '@/entities/squad/squad.model';
 import { cn } from '@/shared/utils/cn';
@@ -25,7 +25,7 @@ const SquadInviteConfirmModal: FC<{
 }> = observer(({ model, onAccept, onReject }) => {
   const payload = model.confirmVisibility.payload;
   const isAccept = payload?.action === 'accept';
-  const squadName = payload?.invitation.squad.name;
+  const invitation = payload?.invitation;
 
   const handleConfirm = async () => {
     if (!payload) return;
@@ -44,51 +44,24 @@ const SquadInviteConfirmModal: FC<{
   };
 
   return (
-    <Dialog open={model.confirmVisibility.isOpen} onOpenChange={model.confirmVisibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isAccept ? 'Прийняти запрошення?' : 'Відхилити запрошення?'}</DialogTitle>
-        </DialogHeader>
-
-        {payload && (
-          <p className="text-sm text-zinc-400">
-            {isAccept ? (
-              <>
-                Ви приєднаєтесь до загону <span className="font-medium text-zinc-200">{squadName}</span>. Підтвердити
-                прийняття запрошення?
-              </>
-            ) : (
-              <>
-                Запрошення до загону <span className="font-medium text-zinc-200">{squadName}</span> буде відхилено.
-                Продовжити?
-              </>
-            )}
-          </p>
-        )}
-
-        <div className="mt-4 flex justify-between">
-          <Button variant="outline" onClick={() => model.confirmVisibility.close()} disabled={model.loader.isLoading}>
-            Скасувати
-          </Button>
-          <Button
-            variant={isAccept ? 'default' : 'destructive'}
-            onClick={handleConfirm}
-            disabled={model.loader.isLoading}>
-            {model.loader.isLoading ? (
-              <>
-                <LoaderIcon className="size-4 animate-spin" />
-                {isAccept ? 'Прийняття...' : 'Відхилення...'}
-              </>
-            ) : isAccept ? (
-              'Прийняти'
-            ) : (
-              'Відхилити'
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={model.confirmVisibility.isOpen}
+      onOpenChange={model.confirmVisibility.switch}
+      title={isAccept ? 'Прийняти запрошення?' : 'Відхилити запрошення?'}
+      confirmLabel={isAccept ? 'Прийняти' : 'Відхилити'}
+      danger={!isAccept}
+      isLoading={model.loader.isLoading}
+      onConfirm={() => void handleConfirm()}>
+      {invitation && (
+        <Subject
+          image={invitation.squad.logo?.url || '/images/logo.webp'}
+          imageClassName="object-contain"
+          title={invitation.squad.name}>
+          {invitation.squadRole && `Роль: ${SquadModel.roleLabels[invitation.squadRole]}`}
+        </Subject>
+      )}
+      <DialogLead>{isAccept ? 'Ви приєднаєтесь до цього загону.' : 'Ви не приєднаєтесь до цього загону.'}</DialogLead>
+    </ConfirmDialog>
   );
 });
 

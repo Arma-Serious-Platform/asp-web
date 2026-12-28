@@ -1,15 +1,16 @@
 import { ChangePasswordDto, User } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
-import { Input } from '@/shared/ui/atoms/input';
+import { PasswordInput } from '@/shared/ui/atoms/password-input';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FC, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { z } from 'zod';
-import { passwordSchema } from '@/shared/lib/password-schema';
+import { PASSWORD_REQUIREMENTS, passwordSchema } from '@/shared/lib/password-schema';
 import { changePasswordState, ChangePasswordState } from '../state/change-password.state';
-import { LoaderIcon } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/organisms/dialog';
+import { CheckIcon } from 'lucide-react';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
+import { cn } from '@/shared/utils/cn';
 import { SettingsRow } from './profile-elements';
 import { SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
 
@@ -17,6 +18,31 @@ const schema = z.object({
   oldPassword: z.string().min(1, "Старий пароль є обов'язковим"),
   newPassword: passwordSchema,
 });
+
+/** Вимоги до пароля: виконані позначаються, поки людина вводить. */
+const PasswordRequirements: FC<{ password: string }> = ({ password }) => (
+  <ul aria-label="Вимоги до пароля" className="grid gap-x-3 gap-y-1.5 text-[0.9375rem] leading-tight sm:grid-cols-2">
+    {PASSWORD_REQUIREMENTS.map(({ label, isMet }) => {
+      const isDone = isMet(password);
+
+      return (
+        <li
+          key={label}
+          className={cn('flex items-center gap-2 last:col-span-full', isDone ? 'text-lime-300' : 'text-zinc-300')}>
+          <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
+            {isDone ? (
+              <CheckIcon className="size-3.5" strokeWidth={3} />
+            ) : (
+              <span className="size-2 rounded-full bg-white/28" />
+            )}
+          </span>
+          {label}
+          {isDone && <span className="sr-only">, виконано</span>}
+        </li>
+      );
+    })}
+  </ul>
+);
 
 const ChangePassword: FC<{
   user: User | null;
@@ -56,47 +82,39 @@ const ChangePassword: FC<{
 
   return (
     <SettingsRow title="Пароль">
-      <Dialog
+      <Button
+        variant="secondary"
+        className={SOFT_BUTTON_CLASS_NAME}
+        aria-label="Змінити пароль"
+        onClick={() => setIsOpen(true)}>
+        Змінити
+      </Button>
+      <FormDialog
         open={isOpen}
         onOpenChange={open => {
           setIsOpen(open);
           if (!open) form.reset();
-        }}>
-        <DialogTrigger asChild>
-          <Button variant="secondary" className={SOFT_BUTTON_CLASS_NAME} aria-label="Змінити пароль">
-            Змінити
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Змінити пароль</DialogTitle>
-          </DialogHeader>
-          <form className="flex w-full flex-col gap-5 pt-2" onSubmit={form.handleSubmit(onSubmit)}>
-            <Input
-              {...form.register('oldPassword')}
-              label="Старий пароль"
-              type="password"
-              autoComplete="current-password"
-              error={form.formState.errors.oldPassword?.message}
-              disabled={isSubmitting}
-            />
-            <Input
-              {...form.register('newPassword')}
-              label="Новий пароль"
-              type="password"
-              autoComplete="new-password"
-              error={form.formState.errors.newPassword?.message}
-              disabled={isSubmitting}
-            />
-            <p className="text-sm text-zinc-400">
-              Щонайменше 8 символів: велика й мала латинські літери, цифра та спеціальний символ.
-            </p>
-            <Button type="submit" disabled={!isDirty || !isValid || isSubmitting}>
-              {isSubmitting ? <LoaderIcon className="size-4 animate-spin" /> : 'Змінити пароль'}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+        }}
+        title="Змінити пароль"
+        submitLabel="Змінити пароль"
+        disabled={!isDirty || !isValid}
+        isLoading={isSubmitting}
+        onSubmit={() => void form.handleSubmit(onSubmit)()}>
+        <PasswordInput
+          {...form.register('oldPassword')}
+          label="Старий пароль"
+          autoComplete="current-password"
+          error={form.formState.errors.oldPassword?.message}
+          disabled={isSubmitting}
+        />
+        <PasswordInput
+          {...form.register('newPassword')}
+          label="Новий пароль"
+          autoComplete="new-password"
+          disabled={isSubmitting}
+        />
+        <PasswordRequirements password={form.watch('newPassword')} />
+      </FormDialog>
     </SettingsRow>
   );
 };

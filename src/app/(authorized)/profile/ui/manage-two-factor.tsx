@@ -1,24 +1,68 @@
 'use client';
 
 import { observer } from 'mobx-react-lite';
-import { FC, useEffect, useState } from 'react';
+import { ComponentProps, FC, useEffect, useId, useState } from 'react';
 import Image from 'next/image';
 import toast from 'react-hot-toast';
-import { LoaderIcon, CopyIcon } from 'lucide-react';
 
 import { Button } from '@/shared/ui/atoms/button';
-import { Input } from '@/shared/ui/atoms/input';
+import { Field, FIELD_BOX_CLASS_NAME } from '@/shared/ui/atoms/field';
+import { PasswordInput } from '@/shared/ui/atoms/password-input';
+import { Segment } from '@/shared/ui/atoms/segment';
+import { DialogLead } from '@/shared/ui/organisms/confirm-dialog';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
+import { cn } from '@/shared/utils/cn';
 import { manageTwoFactorState, ManageTwoFactorState } from '../state/manage-two-factor.state';
 import { getDisableTwoFactorFieldErrors } from '@/shared/lib/two-factor-payload';
 import { SettingsRow } from './profile-elements';
 import { SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
+
+/** Секрет для ручного введення групами по чотири символи. */
+const formatSecret = (secret: string) => secret.match(/.{1,4}/g)?.join(' ') ?? secret;
+
+const copyText = async (text: string, successMessage: string, errorMessage: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(successMessage);
+  } catch {
+    toast.error(errorMessage);
+  }
+};
+
+/** Поле коду великими цифрами по центру. */
+const CodeInput: FC<ComponentProps<'input'> & { label: string; error?: string }> = ({
+  label,
+  error,
+  className,
+  ...props
+}) => {
+  const id = useId();
+
+  return (
+    <Field label={label} error={error} id={id}>
+      <input
+        id={id}
+        spellCheck={false}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={cn(
+          FIELD_BOX_CLASS_NAME,
+          'block h-13 px-3.5 text-center font-mono text-2xl font-semibold tracking-[0.3em] placeholder:text-zinc-500',
+          className,
+        )}
+        {...props}
+      />
+    </Field>
+  );
+};
 
 const ManageTwoFactor: FC<{
   model?: ManageTwoFactorState;
   onStatusChange?: (enabled: boolean) => void;
 }> = observer(({ model = manageTwoFactorState, onStatusChange }) => {
   const [enableCode, setEnableCode] = useState('');
+  const [enableCodeError, setEnableCodeError] = useState<string | undefined>();
   const [disablePassword, setDisablePassword] = useState('');
   const [disableCode, setDisableCode] = useState('');
   const [disableRecoveryCode, setDisableRecoveryCode] = useState('');
@@ -48,6 +92,7 @@ const ManageTwoFactor: FC<{
 
   const handleCancelSetup = () => {
     setEnableCode('');
+    setEnableCodeError(undefined);
     model.cancelSetup();
   };
 
@@ -70,7 +115,7 @@ const ManageTwoFactor: FC<{
       onStatusChange?.(true);
       toast.success('Двофакторну автентифікацію увімкнено');
     } catch {
-      toast.error('Невірний код. Перевірте застосунок і спробуйте ще раз.');
+      setEnableCodeError('Невірний код. Перевірте застосунок і спробуйте ще раз.');
     }
   };
 
@@ -106,30 +151,15 @@ const ManageTwoFactor: FC<{
 
       if (fieldErrors.password) {
         setDisablePasswordError(fieldErrors.password);
-        toast.error(fieldErrors.password);
         return;
       }
 
       if (fieldErrors.code) {
         setDisableCodeError(fieldErrors.code);
-        toast.error(fieldErrors.code);
         return;
       }
 
       toast.error('Не вдалося вимкнути 2FA. Перевірте пароль і код.');
-    }
-  };
-
-  const handleCopyAllRecoveryCodes = async () => {
-    if (model.recoveryCodes.length === 0) {
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(model.recoveryCodes.join('\n'));
-      toast.success('Усі коди скопійовано');
-    } catch {
-      toast.error('Не вдалося скопіювати коди');
     }
   };
 
@@ -163,197 +193,157 @@ const ManageTwoFactor: FC<{
         )}
       </SettingsRow>
 
-      <Dialog
+      <FormDialog
         open={!model.enabled && Boolean(model.setupData)}
         onOpenChange={open => {
           if (!open) handleCancelSetup();
-        }}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Увімкнути 2FA</DialogTitle>
-          </DialogHeader>
-          {model.setupData && (
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-zinc-300">
-                1. Відскануйте QR-код у Google Authenticator або Authy.
-                <br />
-                2. Введіть 6-значний код для підтвердження.
-              </p>
-
-              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-                <Image
-                  src={model.setupData.qrCodeDataUrl}
-                  alt="QR code for 2FA setup"
-                  width={180}
-                  height={180}
-                  className="rounded-md border border-white/10 bg-white p-2"
-                />
-
-                <div className="min-w-0 text-sm text-zinc-400">
-                  <p className="mb-1">Або введіть секрет вручну:</p>
-                  <code className="break-all rounded bg-black/40 px-2 py-1 text-xs text-zinc-200">
-                    {model.setupData.secret}
-                  </code>
-                </div>
-              </div>
-
-              <Input
-                label="Код з застосунку"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={enableCode}
-                onChange={event => setEnableCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="123456"
+        }}
+        className="max-w-130"
+        title="Увімкнути 2FA"
+        submitLabel="Увімкнути"
+        disabled={enableCode.length !== 6}
+        isLoading={model.actionLoader.isLoading}
+        onSubmit={() => void handleEnable()}>
+        {model.setupData && (
+          <>
+            <DialogLead>Відскануйте QR-код у Google Authenticator, Authy або іншому застосунку.</DialogLead>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <Image
+                src={model.setupData.qrCodeDataUrl}
+                alt="QR-код для застосунку"
+                width={176}
+                height={176}
+                className="size-44 rounded-xl bg-white p-2"
               />
-
-              <div className="flex flex-wrap gap-2">
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="text-zinc-300">Або введіть ключ:</p>
+                <code className="mt-1 mb-3 block font-semibold wrap-anywhere">
+                  {formatSecret(model.setupData.secret)}
+                </code>
                 <Button
                   type="button"
-                  onClick={handleEnable}
-                  disabled={model.actionLoader.isLoading || enableCode.length !== 6}>
-                  {model.actionLoader.isLoading ? <LoaderIcon className="size-4 animate-spin" /> : 'Підтвердити'}
-                </Button>
-                <Button type="button" variant="outline" onClick={handleCancelSetup}>
-                  Скасувати
+                  variant="soft"
+                  size="md"
+                  onClick={() =>
+                    void copyText(model.setupData.secret, 'Ключ скопійовано', 'Не вдалося скопіювати ключ')
+                  }>
+                  Копіювати
                 </Button>
               </div>
             </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={model.enabled && isDisableDialogOpen} onOpenChange={handleDisableDialogChange}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Вимкнути 2FA</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-zinc-400">
-              Для вимкнення 2FA введіть пароль і поточний код з застосунку або код відновлення.
-            </p>
-
-            <Input
-              label="Пароль"
-              type="password"
-              value={disablePassword}
-              error={disablePasswordError}
+            <CodeInput
+              label="6 цифр із застосунку"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              value={enableCode}
+              error={enableCodeError}
               onChange={event => {
-                setDisablePassword(event.target.value);
-                setDisablePasswordError(undefined);
+                setEnableCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+                setEnableCodeError(undefined);
               }}
             />
+          </>
+        )}
+      </FormDialog>
 
-            <label className="flex items-center gap-2 text-sm text-zinc-300">
-              <input
-                type="checkbox"
-                checked={useRecoveryForDisable}
-                onChange={event => {
-                  const checked = event.target.checked;
-                  setUseRecoveryForDisable(checked);
-                  if (checked) {
-                    setDisableCode('');
-                  } else {
-                    setDisableRecoveryCode('');
-                  }
-                  setDisableCodeError(undefined);
-                }}
-              />
-              Використати код відновлення
-            </label>
+      <FormDialog
+        open={model.enabled && isDisableDialogOpen}
+        onOpenChange={handleDisableDialogChange}
+        title="Вимкнути 2FA?"
+        submitLabel="Вимкнути 2FA"
+        danger
+        disabled={!canDisable}
+        isLoading={model.actionLoader.isLoading}
+        onSubmit={() => void handleDisable()}>
+        <DialogLead>Для входу вистачатиме самого пароля.</DialogLead>
+        <PasswordInput
+          label="Пароль"
+          autoComplete="current-password"
+          value={disablePassword}
+          error={disablePasswordError}
+          onChange={event => {
+            setDisablePassword(event.target.value);
+            setDisablePasswordError(undefined);
+          }}
+        />
+        <Segment
+          label="Чим підтвердити"
+          options={[
+            { value: 'code', label: 'Код із застосунку' },
+            { value: 'recovery', label: 'Код відновлення' },
+          ]}
+          value={useRecoveryForDisable ? 'recovery' : 'code'}
+          onChange={value => {
+            setUseRecoveryForDisable(value === 'recovery');
+            setDisableCode('');
+            setDisableRecoveryCode('');
+            setDisableCodeError(undefined);
+          }}
+        />
+        {useRecoveryForDisable ? (
+          <CodeInput
+            key="recovery"
+            label="Код відновлення"
+            autoComplete="off"
+            placeholder="A1B2-C3D4"
+            className="tracking-[0.12em]"
+            value={disableRecoveryCode}
+            error={disableCodeError}
+            onChange={event => {
+              setDisableRecoveryCode(event.target.value.toUpperCase());
+              setDisableCodeError(undefined);
+            }}
+          />
+        ) : (
+          <CodeInput
+            key="code"
+            label="Код із застосунку"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="000000"
+            value={disableCode}
+            error={disableCodeError}
+            onChange={event => {
+              setDisableCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+              setDisableCodeError(undefined);
+            }}
+          />
+        )}
+      </FormDialog>
 
-            {useRecoveryForDisable ? (
-              <Input
-                label="Код відновлення"
-                value={disableRecoveryCode}
-                error={disableCodeError}
-                onChange={event => {
-                  setDisableRecoveryCode(event.target.value.toUpperCase());
-                  setDisableCodeError(undefined);
-                }}
-                placeholder="A1B2-C3D4"
-              />
-            ) : (
-              <Input
-                label="Код з застосунку"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={disableCode}
-                error={disableCodeError}
-                onChange={event => {
-                  setDisableCode(event.target.value.replace(/\D/g, '').slice(0, 6));
-                  setDisableCodeError(undefined);
-                }}
-                placeholder="123456"
-              />
-            )}
-
+      <Dialog open={isRecoveryDialogOpen}>
+        {/* Коди показують один раз: випадковий клік повз вікно чи Escape його не закриє. */}
+        <DialogContent aria-describedby={undefined} showCloseButton={false} className="max-w-115">
+          <DialogHeader>
+            <DialogTitle>Збережіть коди відновлення</DialogTitle>
+          </DialogHeader>
+          <DialogLead>
+            Вони знадобляться, якщо ви втратите доступ до застосунку. Кожен код спрацює лише один раз.
+          </DialogLead>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-[14px] bg-black/35 px-4 py-3.5 text-center font-mono text-[1.0625rem] font-semibold">
+            {model.recoveryCodes.map(code => (
+              <li key={code} className="wrap-anywhere">
+                {code}
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
             <Button
               type="button"
-              variant="destructive"
-              onClick={handleDisable}
-              disabled={model.actionLoader.isLoading || !canDisable}>
-              {model.actionLoader.isLoading ? <LoaderIcon className="size-4 animate-spin" /> : 'Вимкнути 2FA'}
+              variant="soft"
+              onClick={() =>
+                void copyText(model.recoveryCodes.join('\n'), 'Усі коди скопійовано', 'Не вдалося скопіювати коди')
+              }>
+              Копіювати всі
             </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={isRecoveryDialogOpen}
-        onOpenChange={open => {
-          setIsRecoveryDialogOpen(open);
-          if (!open) {
-            model.clearRecoveryCodes();
-          }
-        }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Коди відновлення</DialogTitle>
-          </DialogHeader>
-
-          <p className="text-sm text-zinc-400">
-            Збережіть ці коди в безпечному місці. Кожен код можна використати лише один раз, якщо ви втратите доступ до
-            застосунку автентифікації.
-          </p>
-
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                {model.recoveryCodes.length} кодів
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="gap-1.5"
-                onClick={handleCopyAllRecoveryCodes}>
-                <CopyIcon className="size-3.5" />
-                Копіювати всі
-              </Button>
-            </div>
-
-            <ul className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-              {model.recoveryCodes.map((code, index) => (
-                <li
-                  key={code}
-                  className="rounded-md border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm text-zinc-100">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                    #{index + 1}
-                  </span>
-                  <span className="mt-0.5 block tracking-wide">{code}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <DialogFooter>
             <Button
               type="button"
               onClick={() => {
                 setIsRecoveryDialogOpen(false);
                 model.clearRecoveryCodes();
               }}>
-              Я зберіг коди
+              Коди збережено
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,12 +1,12 @@
 'use client';
 
-import { mapUsersToSelectOptions } from '@/entities/user/ui/user-select-options';
-import { Button } from '@/shared/ui/atoms/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogOverlay } from '@/shared/ui/organisms/dialog';
-import { Preloader } from '@/shared/ui/atoms/preloader';
-import { Select } from '@/shared/ui/atoms/select';
+import { PlayerPicker } from '@/entities/user/ui/player-picker';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
+import { Segment } from '@/shared/ui/atoms/segment';
+import { getSideTheme } from '@/shared/ui/design-system';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
 import { FC, useEffect, useState } from 'react';
-import { observer, Observer } from 'mobx-react-lite';
+import { observer } from 'mobx-react-lite';
 import { InviteToSquadState, inviteToSquadState } from '../state/invite-to-squad.state';
 import { SquadModel } from '@/entities/squad/squad.model';
 import { SquadRole } from '@/shared/sdk/api-model';
@@ -48,65 +48,55 @@ const InviteToSquadModal: FC<{
   };
 
   const squad = model.visibility.payload?.squad;
+  const { data, preloader } = model.users.pagination;
+  const users = data.map(item => item.data as User);
+  const selectedUser = user ?? users.find(({ id }) => id === selectedUserId);
+  const theme = getSideTheme(squad?.side?.type);
 
   return (
-    <Dialog open={model.visibility.isOpen} onOpenChange={model.visibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{user ? 'Запросити до загону' : 'Запросити нового учасника до загону'}</DialogTitle>
-        </DialogHeader>
-
-        <Preloader isLoading={model.loader.isLoading}>
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-zinc-400">
-                {user ? (
-                  <>
-                    <span className="font-semibold wrap-anywhere text-white">{user.nickname}</span> отримає запрошення
-                    до загону
-                  </>
-                ) : (
-                  'Оберіть користувача, якого хочете запросити до загону'
-                )}{' '}
-                <span className="text-primary font-semibold">{squad?.name}</span>
-              </p>
-
-              {!user && (
-                <Observer>
-                  {() => (
-                    <Select
-                      value={selectedUserId}
-                      onChange={setSelectedUserId}
-                      label="Користувач"
-                      localSearch
-                      placeholder="Оберіть користувача"
-                      isLoading={model.users.pagination.preloader.isLoading}
-                      options={mapUsersToSelectOptions(model.users.pagination.data)}
-                    />
-                  )}
-                </Observer>
+    <FormDialog
+      open={model.visibility.isOpen}
+      onOpenChange={model.visibility.switch}
+      className={user ? undefined : 'max-w-130'}
+      title="Запросити до загону"
+      submitLabel={
+        user ? 'Надіслати запрошення' : selectedUser ? `Запросити ${selectedUser.nickname}` : 'Оберіть гравця'
+      }
+      disabled={!userId}
+      isLoading={model.loader.isLoading}
+      onSubmit={handleInvite}>
+      {user ? (
+        <PlayerSubject user={user} />
+      ) : (
+        <PlayerPicker
+          users={users}
+          value={selectedUserId}
+          onChange={setSelectedUserId}
+          label="Гравці без загону"
+          isLoading={preloader.isLoading}
+          disabled={model.loader.isLoading}
+        />
+      )}
+      <Segment
+        label="Ким приєднається"
+        value={selectedRole}
+        onChange={value => setSelectedRole(value as 'MEMBER' | 'RECRUIT')}
+        options={SquadModel.inviteRoleOptions.map(({ value, label }) => ({
+          value,
+          activeClassName: theme.active,
+          label: (
+            <span className="block py-0.5">
+              {label}
+              {squad?.tag && (
+                <span className="block text-[0.9375rem] font-normal">
+                  Тег {value === SquadRole.RECRUIT ? `[~${squad.tag}~]` : `[${squad.tag}]`}
+                </span>
               )}
-              <Select
-                value={selectedRole}
-                onChange={value => setSelectedRole((value || SquadRole.MEMBER) as 'MEMBER' | 'RECRUIT')}
-                label="Роль"
-                options={SquadModel.inviteRoleOptions}
-              />
-            </div>
-
-            <div className="flex justify-between mt-4">
-              <Button variant="outline" onClick={() => model.visibility.close()}>
-                Скасувати
-              </Button>
-              <Button onClick={handleInvite} disabled={!userId || model.loader.isLoading}>
-                Надіслати запрошення
-              </Button>
-            </div>
-          </div>
-        </Preloader>
-      </DialogContent>
-    </Dialog>
+            </span>
+          ),
+        }))}
+      />
+    </FormDialog>
   );
 });
 
