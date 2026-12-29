@@ -112,7 +112,8 @@ const Summary: FC<{ stats: PlayerStatsResponse; theme: SideTheme }> = ({ stats, 
       icon: TriangleAlertIcon,
       value: formatNumber(player.teamKills),
       label: pluralize(player.teamKills, ['вбивство союзника', 'вбивства союзників', 'вбивств союзників']),
-      hint: `${formatRatio(player.teamKills * 100, player.kills + player.teamKills)}% від усіх вбивств`,
+      // Сервіс статистики вже враховує вбивства союзників у kills.
+      hint: `${formatRatio(player.teamKills * 100, player.kills)}% від усіх вбивств`,
     },
   ];
 
