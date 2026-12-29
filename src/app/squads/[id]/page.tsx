@@ -95,6 +95,9 @@ export default observer(function SquadDetailPage() {
   }, [canRequestToJoin]);
 
   const squadData = squad?.data;
+  const squads = squadsPageState.squads.data;
+  // В адресі може бути тег або назва загону: /squads/ДЛТ. Тоді id беремо із завантаженого загону.
+  const currentSquadId = squads.some(item => item.id === squadId) ? squadId : squad?.id;
   const currentUserId = session.user?.data?.id;
   const pendingJoinRequest = squadData
     ? (joinRequests.find(request => request.squadId === squadData.id && request.status === 'PENDING') ??
@@ -110,7 +113,7 @@ export default observer(function SquadDetailPage() {
 
       <div className={cn(PAGE_GUTTER_CLASS_NAME, 'pt-2 pb-10 lg:pt-3 lg:pb-14')}>
         <div className={PAGE_WIDTH_CLASS_NAME}>
-          <SquadNav squadId={squadId} squads={squadsPageState.squads.data} />
+          <SquadNav squadId={currentSquadId} squads={squads} />
 
           {isLoading ? (
             <div className="flex min-h-[60vh] items-center justify-center">

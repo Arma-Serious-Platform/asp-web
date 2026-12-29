@@ -39,14 +39,13 @@ const NeighbourLink: FC<{ squad: SquadModel; direction: 'prev' | 'next' }> = ({ 
 };
 
 /** Повернення до списку та перехід до сусідніх загонів: посиланнями або стрілками ← →. */
-export const SquadNav: FC<{ squadId: string; squads: SquadModel[] }> = observer(({ squadId, squads }) => {
+export const SquadNav: FC<{ squadId?: string; squads: SquadModel[] }> = observer(({ squadId, squads }) => {
   const router = useRouter();
 
   const ordered = [...squads].sort(
     (a, b) => SIDE_ORDER[a.sideType] - SIDE_ORDER[b.sideType] || (b.data.activeCount ?? 0) - (a.data.activeCount ?? 0),
   );
-  // В адресі може бути і тег загону: /squads/RTG.
-  const index = ordered.findIndex(squad => squad.id === squadId || squad.data.tag === squadId);
+  const index = ordered.findIndex(squad => squad.id === squadId);
   const hasNeighbours = index !== -1 && ordered.length > 1;
   const prev = hasNeighbours ? ordered[(index - 1 + ordered.length) % ordered.length] : undefined;
   const next = hasNeighbours ? ordered[(index + 1) % ordered.length] : undefined;
