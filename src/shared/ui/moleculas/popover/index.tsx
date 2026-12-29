@@ -90,6 +90,13 @@ const moveFocusByArrows = (event: React.KeyboardEvent<HTMLElement>) => {
   items[next[event.key as keyof typeof next]].focus();
 };
 
+/** Дія з меню відкрила вікно, і фокус уже в ньому. На кнопку меню під вікном його повертати не можна. */
+const isFocusInNewWindow = (trigger: HTMLElement | null) => {
+  const dialog = document.activeElement?.closest('[data-window]');
+
+  return Boolean(dialog && !dialog.contains(trigger));
+};
+
 type PopoverContentProps = React.ComponentProps<typeof PopoverPrimitive.Content> & {
   /** Заголовок панелі на телефоні й назва вікна для програм читання з екрана. */
   title?: string;
@@ -113,13 +120,13 @@ function PopoverContent({
   sideOffset = 6,
   portalContainer,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   onKeyDown,
   ...props
 }: PopoverContentProps) {
   const { open, onOpenChange, isSheet, triggerRef } = usePopover();
   const dialogPortalTargetRef = useDialogPortalTargetRef();
   const container = portalContainer ?? dialogPortalTargetRef?.current ?? undefined;
-  const isReplacedRef = React.useRef(false);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);
@@ -145,13 +152,11 @@ function PopoverContent({
             onFocusOutside={event => {
               const dialog = (event.target as HTMLElement).closest('[data-window]');
               if (!dialog || dialog.contains(triggerRef.current)) return;
-              isReplacedRef.current = true;
               onOpenChange(false);
             }}
             onCloseAutoFocus={event => {
               event.preventDefault();
-              if (!isReplacedRef.current) triggerRef.current?.focus({ preventScroll: true });
-              isReplacedRef.current = false;
+              if (!isFocusInNewWindow(triggerRef.current)) triggerRef.current?.focus({ preventScroll: true });
             }}
             onKeyDown={handleKeyDown}>
             <div className="flex shrink-0 items-center justify-between gap-2 pt-2 pr-1.5 pb-0.5 pl-4.5">
@@ -193,6 +198,10 @@ function PopoverContent({
           className,
         )}
         onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={event => {
+          onCloseAutoFocus?.(event);
+          if (isFocusInNewWindow(triggerRef.current)) event.preventDefault();
+        }}
         onKeyDown={handleKeyDown}
         {...props}>
         {children}
