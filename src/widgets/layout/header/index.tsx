@@ -391,6 +391,9 @@ export const MobileMenu = observer(() => {
   );
 });
 
+/** Рядок шапки: ширина й відступи такі самі, як у вмісту сторінок (PAGE_GUTTER_CLASS_NAME, PAGE_WIDTH_CLASS_NAME). */
+const ROW_CLASS_NAME = 'mx-auto w-full max-w-330 px-3 sm:px-4 lg:px-5 2xl:max-w-394';
+
 export const Header: FC<HeaderProps> = observer(({ enableScrollVisibility = false }) => {
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -426,7 +429,7 @@ export const Header: FC<HeaderProps> = observer(({ enableScrollVisibility = fals
         },
       )}>
       <div className="w-full border-b border-white/5 bg-white/5 max-xl:hidden">
-        <div className="container mx-auto grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-4 max-xl:px-5">
+        <div className={cn(ROW_CLASS_NAME, 'grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-4')}>
           <div className="flex items-center gap-8">
             <SecondaryLinks className="text-[11px] font-semibold whitespace-nowrap uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-white" />
           </div>
@@ -448,7 +451,7 @@ export const Header: FC<HeaderProps> = observer(({ enableScrollVisibility = fals
         </div>
       </div>
 
-      <div className="container mx-auto flex h-16 items-center justify-between max-xl:px-5">
+      <div className={cn(ROW_CLASS_NAME, 'flex h-16 items-center justify-between')}>
         <Link className="w-fit shrink-0" href={ROUTES.home}>
           <Image
             className="mr-4 hover:scale-110 transition-all duration-300"
