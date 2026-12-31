@@ -648,7 +648,8 @@ export const RULE_CATEGORIES = DEFAULT_RULE_SECTIONS.map(section => ({
 
 const RULE_SECTION_HEADING_REGEX = /^(\d+)\.\s+(.+)$/;
 const RULE_ITEM_HEADING_REGEX = /^(\d+(?:\.\d+)+)\.\s+(.+)$/;
-const CONTROL_CHARACTERS_REGEX = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+/** Невидимі знаки напрямку тексту й порожній знак Брайля, яким у джерелі позначено пусті рядки. */
+const CONTROL_CHARACTERS_REGEX = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\u2800]/g;
 
 const normalizeRuleLine = (line: string) => line.replace(CONTROL_CHARACTERS_REGEX, '').trimEnd();
 
@@ -661,9 +662,10 @@ const trimRuleTextLines = (lines: string[]) => {
   return normalizedLines.join('\n');
 };
 
+/** Порожній список означає, що в тексті немає жодного правила. */
 export const parseMarkdownRuleSections = (content?: string | null): RuleSection[] => {
   if (!content?.trim()) {
-    return cloneRuleSections();
+    return [];
   }
 
   const sections: RuleSection[] = [];
@@ -746,5 +748,5 @@ export const parseMarkdownRuleSections = (content?: string | null): RuleSection[
 
   pushCurrentSection();
 
-  return sections.length > 0 ? sections : cloneRuleSections();
+  return sections;
 };
