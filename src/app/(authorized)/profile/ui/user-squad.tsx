@@ -18,15 +18,18 @@ import { KickFromSquadModal } from './kick-from-squad';
 import { kickFromSquadState } from '../state/kick-from-squad.state';
 import { LeaveFromSquadModal } from './leave-from-squad';
 import { leaveFromSquadState } from '../state/leave-from-squad.state';
+import { ManageMemberFields } from './manage-member-fields';
 import { UpdateMySquadForm } from './update-my-squad';
 import { SquadJoinRequestsState } from '../state/join-requests.state';
 import { SquadJoinRequestList } from './join-requests';
 import { cn } from '@/shared/utils/cn';
 import { SquadModel } from '@/entities/squad/squad.model';
-import { Select } from '@/shared/ui/atoms/select';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
+import { SubmitButton } from '@/shared/ui/atoms/submit-button';
 import toast from 'react-hot-toast';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
-import { SpecializationBadges, SpecializationOptionContent } from '@/entities/specialization/ui/specialization-badges';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { SpecializationBadges } from '@/entities/specialization/ui/specialization-badges';
 import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from '@/shared/ui/organisms/drawer';
 import { ChangeSocials } from '@/features/user/change-socials';
 import { Tab } from '@/shared/ui/moleculas/tab';
@@ -74,15 +77,6 @@ export const UserSquad: FC<{
   const roleOptions = isLeader
     ? SquadModel.memberRoleOptions
     : SquadModel.memberRoleOptions.filter(option => option.value !== SquadRole.SUBLEADER);
-  const specializationOptions = useMemo(
-    () =>
-      specializations.map(specialization => ({
-        label: specialization.name,
-        value: specialization.id,
-        content: <SpecializationOptionContent specialization={specialization} />,
-      })),
-    [specializations],
-  );
   const managedMemberSavedSpecializationIds =
     managedMember?.specializations?.map(specialization => specialization.id) ?? [];
   const managedMemberSelectedSpecializationIds = managedMember
@@ -268,29 +262,29 @@ export const UserSquad: FC<{
       <Dialog
         open={Boolean(leadershipTransferCandidate)}
         onOpenChange={open => !open && setLeadershipTransferCandidate(null)}>
-        <DialogOverlay />
-        <DialogContent>
+        <DialogContent aria-describedby={undefined} className="max-w-115">
           <DialogHeader>
             <DialogTitle>Передати лідерство?</DialogTitle>
           </DialogHeader>
 
-          <p className="text-sm text-zinc-400">
-            Ви передасте лідерство загону користувачу{' '}
-            <span className="font-semibold text-zinc-200">{leadershipTransferCandidate?.nickname}</span>. Після цього ви
-            втратите права лідера.
-          </p>
+          {leadershipTransferCandidate && (
+            <PlayerSubject user={leadershipTransferCandidate}>
+              {SquadModel.roleLabels[leadershipTransferCandidate.squadRole ?? SquadRole.MEMBER]}
+            </PlayerSubject>
+          )}
+          <DialogLead>
+            <b className="font-semibold text-white">{leadershipTransferCandidate?.nickname}</b> стане лідером загону{' '}
+            <b className="font-semibold text-white">[{squad.tag}]</b>, а ви втратите права лідера.
+          </DialogLead>
 
-          <div className="mt-4 flex justify-between gap-2">
-            <Button
-              variant="outline"
-              disabled={isTransferringLeadership}
-              onClick={() => setLeadershipTransferCandidate(null)}>
+          <DialogFooter>
+            <Button variant="soft" onClick={() => setLeadershipTransferCandidate(null)}>
               Скасувати
             </Button>
-            <Button variant="destructive" disabled={isTransferringLeadership} onClick={handleTransferLeadership}>
+            <SubmitButton isLoading={isTransferringLeadership} onClick={() => void handleTransferLeadership()}>
               Передати лідерство
-            </Button>
-          </div>
+            </SubmitButton>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -388,119 +382,65 @@ export const UserSquad: FC<{
       <LeaveFromSquadModal model={leaveFromSquadState} onLeaveSuccess={refreshSquadState} />
 
       <Drawer open={Boolean(managedMember)} onOpenChange={open => !open && handleCloseManagedMemberDrawer()}>
-        <DrawerContent>
+        <DrawerContent aria-describedby={undefined} className="max-w-160">
           <DrawerHeader>
             <DrawerTitle>Керування учасником</DrawerTitle>
           </DrawerHeader>
 
           {managedMember && (
-            <>
-              <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-1">
-                <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/40 p-3">
-                  <Avatar src={managedMember.avatar?.url} alt={managedMember.nickname || managedMember.id} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <UserNicknameText
-                        user={managedMember}
-                        tag={squad.tag}
-                        sideType={squad.side?.type}
-                        className="text-base text-zinc-100"
-                        link={true}
-                      />
-                      {managedMember.id === user.id && (
-                        <span className="text-[10px] uppercase tracking-[0.16em] text-primary whitespace-nowrap">
-                          (ви)
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <span className="rounded-full border border-white/10 bg-black/50 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                        {managedMember.id === squad.leader?.id
-                          ? 'Лідер'
-                          : SquadModel.roleLabels[managedMember.squadRole ?? SquadRole.MEMBER]}
-                      </span>
-                      <SpecializationBadges specializations={managedMember.specializations} compact />
-                    </div>
-                  </div>
-                </div>
-
-                {canChangeRoleForMember(managedMember) && (
-                  <div className="flex flex-col gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                      Роль у загоні
-                    </span>
-                    <Select
-                      value={managedMemberSelectedRole}
-                      onChange={value => value && setDraftSquadRole(value as SquadRole)}
-                      options={roleOptions}
-                      disabled={isSavingManagedMember}
-                    />
-                  </div>
-                )}
-
-                <div className="flex flex-col gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Спеціалізації</span>
-                  <Select
-                    multiple
-                    closeOnSelect={false}
-                    value={managedMemberSelectedSpecializationIds}
-                    onChange={value =>
-                      setDraftSpecializationIdsByUserId(current => ({
-                        ...current,
-                        [managedMember.id]: value,
-                      }))
+            <ManageMemberFields
+              member={managedMember}
+              title={<UserNicknameText user={managedMember} tag={squad.tag} sideType={squad.side?.type} link />}
+              sideType={squad.side?.type}
+              roleOptions={canChangeRoleForMember(managedMember) ? roleOptions : undefined}
+              role={managedMemberSelectedRole}
+              onRoleChange={setDraftSquadRole}
+              specializations={specializations}
+              isLoadingSpecializations={specializationsLoading}
+              specializationIds={managedMemberSelectedSpecializationIds}
+              onSpecializationsChange={ids =>
+                setDraftSpecializationIdsByUserId(current => ({ ...current, [managedMember.id]: ids }))
+              }
+              disabled={isSavingManagedMember}
+              onTransferLeadership={
+                isLeader && managedMember.squadRole === SquadRole.SUBLEADER && managedMember.id !== user.id
+                  ? () => {
+                      handleCloseManagedMemberDrawer();
+                      setLeadershipTransferCandidate(managedMember);
                     }
-                    options={specializationOptions}
-                    placeholder="Оберіть спеціалізації"
-                    localSearch
-                    isLoading={specializationsLoading}
-                    disabled={specializationsLoading || isSavingManagedMember || specializationOptions.length === 0}
-                  />
-                  <p className="text-xs text-zinc-500">Зміни збережуться після натискання кнопки “Зберегти”.</p>
-                </div>
-
-                <div className="flex flex-wrap w-full gap-2 border-t border-white/10 pt-4">
-                  {isLeader && managedMember.squadRole === SquadRole.SUBLEADER && managedMember.id !== user.id && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isTransferringLeadership || isSavingManagedMember}
-                      onClick={() => {
-                        handleCloseManagedMemberDrawer();
-                        setLeadershipTransferCandidate(managedMember);
-                      }}>
-                      Передати лідерство
-                    </Button>
-                  )}
-
-                  {canKickMember(managedMember) && (
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={isSavingManagedMember}
-                      onClick={() => {
-                        handleCloseManagedMemberDrawer();
-                        kickFromSquadState.visibility.open({ user: managedMember });
-                      }}>
-                      Вилучити із загону
-                    </Button>
-                  )}
-                </div>
+                  : undefined
+              }
+              onKick={
+                canKickMember(managedMember)
+                  ? () => {
+                      handleCloseManagedMemberDrawer();
+                      kickFromSquadState.visibility.open({ user: managedMember });
+                    }
+                  : undefined
+              }>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span>
+                  {managedMember.id === squad.leader?.id
+                    ? 'Лідер'
+                    : SquadModel.roleLabels[managedMember.squadRole ?? SquadRole.MEMBER]}
+                  {managedMember.id === user.id && ' (ви)'}
+                </span>
+                <SpecializationBadges specializations={managedMember.specializations} compact />
               </div>
-
-              <DrawerFooter className="border-t border-white/10 pt-4">
-                <Button type="button" variant="outline" onClick={handleCloseManagedMemberDrawer}>
-                  Скасувати
-                </Button>
-                <Button
-                  type="button"
-                  disabled={!hasManagedMemberChanges || isSavingManagedMember}
-                  onClick={handleSaveManagedMember}>
-                  Зберегти
-                </Button>
-              </DrawerFooter>
-            </>
+            </ManageMemberFields>
           )}
+
+          <DrawerFooter>
+            <Button type="button" variant="soft" onClick={handleCloseManagedMemberDrawer}>
+              Скасувати
+            </Button>
+            <SubmitButton
+              isLoading={isSavingManagedMember}
+              disabled={!hasManagedMemberChanges}
+              onClick={() => void handleSaveManagedMember()}>
+              Зберегти
+            </SubmitButton>
+          </DrawerFooter>
         </DrawerContent>
       </Drawer>
 

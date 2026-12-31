@@ -47,9 +47,11 @@ export const WeekendFilters = observer(({ filters, setFilters, onReset, isFilter
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <div className={filterControlClassName}>
         <Select
-          placeholder="Місія"
+          title="Місія"
+          placeholder="Усі місії"
           localSearch
           multiple
+          canReset
           options={missionOptions}
           value={filters.missionIds ?? []}
           onChange={value => setFilters({ missionIds: value.length ? value : null })}
@@ -57,7 +59,8 @@ export const WeekendFilters = observer(({ filters, setFilters, onReset, isFilter
       </div>
       <div className={filterControlClassName}>
         <Select
-          placeholder="Штаб"
+          title="Штаб"
+          clearLabel="Усі штаби"
           localSearch
           options={hqSquadOptions}
           value={filters.hqSquadId ?? ''}
@@ -66,7 +69,8 @@ export const WeekendFilters = observer(({ filters, setFilters, onReset, isFilter
       </div>
       <div className={filterControlClassName}>
         <Select
-          placeholder="Адміністратор"
+          title="Адміністратор"
+          clearLabel="Усі адміністратори"
           localSearch
           options={adminOptions}
           value={filters.adminId ?? ''}
@@ -91,14 +95,15 @@ export const WeekendFilters = observer(({ filters, setFilters, onReset, isFilter
       </div>
       <div className={filterControlClassName}>
         <Select
-          placeholder="Публікація"
+          title="Публікація"
+          clearLabel="Усі анонси"
           options={publishedOptions}
           value={filters.published ?? ''}
           onChange={value => setFilters({ published: value || null })}
         />
       </div>
       {isFilterApplied && (
-        <Button size="sm" variant="ghost" onClick={onReset} className="shrink-0">
+        <Button size="md" variant="ghost" onClick={onReset} className="shrink-0">
           Скинути
         </Button>
       )}

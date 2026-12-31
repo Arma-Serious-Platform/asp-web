@@ -2,32 +2,17 @@
 
 import { FC, useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { LoaderIcon } from 'lucide-react';
 
-import { ManageBotNotificationState } from '../state/manage-bots.state';
-import { BotNotification, BotNotificationType } from '@/shared/sdk/bot-notifications/bot-notifications.schemas';
-import { State } from '@/shared/sdk/api-model';
 import { BOT_NOTIFICATION_TYPE_LABELS } from '@/entities/bot-notification';
-import { Button } from '@/shared/ui/atoms/button';
+import { State } from '@/shared/sdk/api-model';
+import { BotNotification, BotNotificationType } from '@/shared/sdk/bot-notifications/bot-notifications.schemas';
 import { Input } from '@/shared/ui/atoms/input';
 import { Select } from '@/shared/ui/atoms/select';
-import { Switch } from '@/shared/ui/atoms/switch';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/ui/organisms/dialog';
-import {
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from '@/shared/ui/organisms/drawer';
+import { SwitchRow } from '@/shared/ui/atoms/switch';
+import { Textarea } from '@/shared/ui/atoms/textarea';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
+import { ManageBotNotificationState } from '../state/manage-bots.state';
 
 type ManageBotsModalProps = {
   state: ManageBotNotificationState;
@@ -42,209 +27,139 @@ const typeOptions = Object.values(BotNotificationType).map(value => ({
   value,
 }));
 
+const mapBotToForm = (bot?: BotNotification | null) => ({
+  name: bot?.name ?? '',
+  type: bot?.type ?? BotNotificationType.MANUAL,
+  isActive: bot?.status !== State.ARCHIVED,
+  url: bot?.url ?? '',
+  telegramToken: bot?.telegramToken ?? '',
+  telegramChannelId: bot?.telegramChannelId ?? '',
+  discordToken: bot?.discordToken ?? '',
+  discordChannelId: bot?.discordChannelId ?? '',
+});
+
 export const ManageBotsModal: FC<ManageBotsModalProps> = observer(
   ({ state, onCreateSuccess, onUpdateSuccess, onDeleteSuccess, onSendSuccess }) => {
-    const bot = state.modal.payload?.bot;
+    const { isOpen, payload } = state.modal;
+    const { isLoading } = state.loader;
+    const bot = payload?.bot;
     const isEdit = Boolean(bot?.id);
 
-    const [name, setName] = useState('');
-    const [type, setType] = useState<BotNotificationType>(BotNotificationType.MANUAL);
-    const [status, setStatus] = useState(true);
-    const [url, setUrl] = useState('');
-    const [telegramToken, setTelegramToken] = useState('');
-    const [telegramChannelId, setTelegramChannelId] = useState('');
-    const [discordToken, setDiscordToken] = useState('');
-    const [discordChannelId, setDiscordChannelId] = useState('');
+    const [form, setForm] = useState(() => mapBotToForm());
     const [message, setMessage] = useState('');
 
+    const set = (patch: Partial<typeof form>) => setForm(current => ({ ...current, ...patch }));
+
     useEffect(() => {
-      if (state.modal.isOpen && state.modal.payload?.mode === 'manage') {
-        setName(bot?.name ?? '');
-        setType(bot?.type ?? BotNotificationType.MANUAL);
-        setStatus(bot?.status !== State.ARCHIVED);
-        setUrl(bot?.url ?? '');
-        setTelegramToken(bot?.telegramToken ?? '');
-        setTelegramChannelId(bot?.telegramChannelId ?? '');
-        setDiscordToken(bot?.discordToken ?? '');
-        setDiscordChannelId(bot?.discordChannelId ?? '');
-      }
-
-      if (state.modal.isOpen && state.modal.payload?.mode === 'send') {
-        setMessage('');
-      }
-
-      if (!state.modal.isOpen) {
-        setName('');
-        setType(BotNotificationType.MANUAL);
-        setStatus(true);
-        setUrl('');
-        setTelegramToken('');
-        setTelegramChannelId('');
-        setDiscordToken('');
-        setDiscordChannelId('');
-        setMessage('');
-      }
-    }, [state.modal.isOpen, state.modal.payload?.mode, bot]);
+      setForm(mapBotToForm(bot));
+      setMessage('');
+    }, [isOpen, bot]);
 
     const handleSubmit = async () => {
-      if (!name.trim()) return;
+      if (!form.name.trim()) return;
 
-      const payload = {
-        name: name.trim(),
-        type,
-        status: status ? State.ACTIVE : State.ARCHIVED,
-        url: url.trim() || null,
-        telegramToken: telegramToken.trim() || null,
-        telegramChannelId: telegramChannelId.trim() || null,
-        discordToken: discordToken.trim() || null,
-        discordChannelId: discordChannelId.trim() || null,
+      const dto = {
+        name: form.name.trim(),
+        type: form.type,
+        status: form.isActive ? State.ACTIVE : State.ARCHIVED,
+        url: form.url.trim() || null,
+        telegramToken: form.telegramToken.trim() || null,
+        telegramChannelId: form.telegramChannelId.trim() || null,
+        discordToken: form.discordToken.trim() || null,
+        discordChannelId: form.discordChannelId.trim() || null,
       };
 
-      if (isEdit && bot?.id) {
-        await state.update({ id: bot.id, ...payload }, onUpdateSuccess);
+      if (bot?.id) {
+        await state.update({ id: bot.id, ...dto }, onUpdateSuccess);
         return;
       }
 
-      await state.create(payload, onCreateSuccess);
+      await state.create(dto, onCreateSuccess);
     };
+
+    const textField = (
+      key: 'name' | 'url' | 'telegramToken' | 'telegramChannelId' | 'discordToken' | 'discordChannelId',
+      label: string,
+      placeholder: string,
+    ) => (
+      <Input
+        autoComplete="off"
+        label={label}
+        placeholder={placeholder}
+        value={form[key]}
+        onChange={event => set({ [key]: event.target.value })}
+      />
+    );
 
     return (
       <>
-        <Drawer
-          open={state.modal.isOpen && state.modal.payload?.mode === 'manage'}
-          onOpenChange={open => !open && state.modal.close()}>
-          <DrawerContent className="max-w-xl sm:max-w-xl">
-            <DrawerHeader>
-              <DrawerTitle>{isEdit ? 'Редагувати бота' : 'Новий бот'}</DrawerTitle>
-            </DrawerHeader>
-            <DrawerBody className="gap-4">
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">Назва</label>
-                <Input value={name} onChange={e => setName(e.target.value)} placeholder="Назва конфігурації" />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">Тип</label>
-                <Select
-                  options={typeOptions}
-                  value={type}
-                  onChange={value => setType((value as BotNotificationType) || BotNotificationType.MANUAL)}
-                />
-              </div>
-
-              <label className="flex items-center gap-3 text-sm text-zinc-200">
-                <span>Увімкнено</span>
-                <Switch checked={status} onCheckedChange={setStatus} />
-              </label>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">URL</label>
-                <Input
-                  value={url}
-                  onChange={e => setUrl(e.target.value)}
-                  placeholder={type.startsWith('NEWS') ? 'https://vtg.in.ua/news/:id' : 'https://vtg.in.ua/weekends'}
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Telegram token</label>
-                  <Input
-                    value={telegramToken}
-                    onChange={e => setTelegramToken(e.target.value)}
-                    placeholder="Bot token"
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Telegram channel</label>
-                  <Input
-                    value={telegramChannelId}
-                    onChange={e => setTelegramChannelId(e.target.value)}
-                    placeholder="@channel"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Discord token</label>
-                  <Input value={discordToken} onChange={e => setDiscordToken(e.target.value)} placeholder="Bot token" />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Discord channel id</label>
-                  <Input
-                    value={discordChannelId}
-                    onChange={e => setDiscordChannelId(e.target.value)}
-                    placeholder="Channel ID"
-                  />
-                </div>
-              </div>
-            </DrawerBody>
-            <DrawerFooter className="border-t border-white/10 pt-4">
-              <Button variant="outline" onClick={() => state.modal.close()} disabled={state.loader.isLoading}>
-                Скасувати
-              </Button>
-              <Button onClick={() => void handleSubmit()} disabled={state.loader.isLoading || !name.trim()}>
-                {state.loader.isLoading && <LoaderIcon className="size-4 animate-spin" />}
-                {isEdit ? 'Зберегти' : 'Створити'}
-              </Button>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-
-        <Dialog
-          open={state.modal.isOpen && state.modal.payload?.mode === 'send'}
-          onOpenChange={open => !open && state.modal.close()}>
-          <DialogContent showCloseButton>
-            <DialogHeader>
-              <DialogTitle>Створити повідомлення</DialogTitle>
-              <DialogDescription>
-                Надіслати повідомлення через «{bot?.name}» у підключені Telegram/Discord канали.
-              </DialogDescription>
-            </DialogHeader>
-            <textarea
-              className="min-h-32 w-full rounded-md border border-white/10 bg-black/40 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-lime-600"
-              value={message}
-              onChange={e => setMessage(e.target.value)}
-              placeholder="Текст повідомлення..."
+        <FormDialog
+          open={isOpen && payload?.mode === 'manage'}
+          onOpenChange={open => !open && state.modal.close()}
+          className="max-w-150"
+          title={isEdit ? 'Редагувати бота' : 'Новий бот'}
+          submitLabel={isEdit ? 'Зберегти' : 'Створити'}
+          isLoading={isLoading}
+          disabled={!form.name.trim()}
+          onSubmit={() => void handleSubmit()}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {textField('name', 'Назва', 'Назва конфігурації')}
+            <Select
+              required
+              label="Тип"
+              options={typeOptions}
+              value={form.type}
+              onChange={value => set({ type: (value as BotNotificationType) || BotNotificationType.MANUAL })}
             />
-            <DialogFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => state.modal.close()}>
-                Скасувати
-              </Button>
-              <Button
-                disabled={state.sendLoader.isLoading || !message.trim() || !bot?.id}
-                onClick={() => bot?.id && void state.send(bot.id, message.trim(), onSendSuccess)}>
-                {state.sendLoader.isLoading && <LoaderIcon className="size-4 animate-spin" />}
-                Надіслати
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          </div>
+          <SwitchRow title="Увімкнено" checked={form.isActive} onChange={isActive => set({ isActive })} />
+          {textField(
+            'url',
+            'URL',
+            form.type.startsWith('NEWS') ? 'https://vtg.in.ua/news/:id' : 'https://vtg.in.ua/weekends',
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {textField('telegramToken', 'Telegram token', 'Bot token')}
+            {textField('telegramChannelId', 'Telegram channel', '@channel')}
+            {textField('discordToken', 'Discord token', 'Bot token')}
+            {textField('discordChannelId', 'Discord channel id', 'Channel ID')}
+          </div>
+        </FormDialog>
 
-        <Dialog
-          open={state.modal.isOpen && state.modal.payload?.mode === 'delete'}
-          onOpenChange={open => !open && state.modal.close()}>
-          <DialogContent showCloseButton>
-            <DialogHeader>
-              <DialogTitle>Видалити бота</DialogTitle>
-              <DialogDescription>
-                Ви впевнені, що хочете видалити «{bot?.name}»? Цю дію не можна скасувати.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => state.modal.close()}>
-                Скасувати
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={state.loader.isLoading}
-                onClick={() => bot?.id && void state.delete(bot.id, onDeleteSuccess)}>
-                Видалити
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <FormDialog
+          open={isOpen && payload?.mode === 'send'}
+          onOpenChange={open => !open && state.modal.close()}
+          className="max-w-130"
+          title="Створити повідомлення"
+          submitLabel="Надіслати"
+          isLoading={state.sendLoader.isLoading}
+          disabled={!message.trim() || !bot?.id}
+          onSubmit={() => bot?.id && void state.send(bot.id, message.trim(), onSendSuccess)}>
+          <DialogLead>
+            Надійде через «<b className="font-semibold text-white">{bot?.name}</b>» у підключені канали Telegram і
+            Discord.
+          </DialogLead>
+          <Textarea
+            autoFocus
+            label="Текст повідомлення"
+            rows={5}
+            value={message}
+            onChange={event => setMessage(event.target.value)}
+          />
+        </FormDialog>
+
+        <ConfirmDialog
+          open={isOpen && payload?.mode === 'delete'}
+          onOpenChange={open => !open && state.modal.close()}
+          title="Видалити бота?"
+          confirmLabel="Видалити"
+          danger
+          isLoading={isLoading}
+          onConfirm={() => bot?.id && void state.delete(bot.id, onDeleteSuccess)}>
+          <DialogLead>
+            Бота «<b className="font-semibold text-white">{bot?.name}</b>» буде видалено. Цю дію не можна скасувати.
+          </DialogLead>
+        </ConfirmDialog>
       </>
     );
   },

@@ -1,10 +1,19 @@
 'use client';
 
-import { ComponentPropsWithoutRef, ForwardedRef, Ref, forwardRef, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ComponentPropsWithoutRef,
+  ForwardedRef,
+  Ref,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { MinusIcon, PlusIcon } from 'lucide-react';
 import { FixedCropper, FixedCropperRef } from 'react-advanced-cropper';
 
-import { Button } from '@/shared/ui/atoms/button';
+import { POPUP_ICON_BUTTON_CLASS_NAME } from '@/shared/ui/design-system/popup';
 import { cn } from '@/shared/utils/cn';
 
 type CropperWithZoomProps = ComponentPropsWithoutRef<typeof FixedCropper> & {
@@ -30,18 +39,7 @@ const setForwardedRef = (ref: ForwardedRef<FixedCropperRef>, value: FixedCropper
 };
 
 export const CropperWithZoom = forwardRef<FixedCropperRef, CropperWithZoomProps>(
-  (
-    {
-      className,
-      controlsClassName,
-      src,
-      minZoom = 0.5,
-      maxZoom = 3,
-      zoomStep = 0.1,
-      ...props
-    },
-    forwardedRef,
-  ) => {
+  ({ className, controlsClassName, src, minZoom = 0.5, maxZoom = 3, zoomStep = 0.1, ...props }, forwardedRef) => {
     const cropperRef = useRef<FixedCropperRef | null>(null);
     const [zoom, setZoom] = useState(1);
 
@@ -70,20 +68,23 @@ export const CropperWithZoom = forwardRef<FixedCropperRef, CropperWithZoomProps>
     );
 
     return (
-      <div className="flex flex-col gap-3">
-        <FixedCropper ref={setCropperRef as Ref<FixedCropperRef>} className={className} src={src} {...props} />
+      <div className="flex flex-col gap-2">
+        <FixedCropper
+          ref={setCropperRef as Ref<FixedCropperRef>}
+          className={cn('overflow-hidden rounded-[14px] bg-black/35', className)}
+          src={src}
+          {...props}
+        />
 
-        <div className={cn('flex items-center gap-3 rounded-lg border border-white/10 bg-black/30 p-2', controlsClassName)}>
-          <Button
+        <div className={cn('mx-auto flex w-full max-w-80 items-center gap-2', controlsClassName)}>
+          <button
             type="button"
-            size="sm"
-            variant="outline"
-            className="size-9 p-0"
+            className={POPUP_ICON_BUTTON_CLASS_NAME}
             disabled={zoom <= minZoom}
             onClick={() => updateZoom(zoom - zoomStep)}
             aria-label="Зменшити масштаб">
-            <MinusIcon className="size-4" />
-          </Button>
+            <MinusIcon className="size-5" />
+          </button>
 
           <input
             type="range"
@@ -92,23 +93,21 @@ export const CropperWithZoom = forwardRef<FixedCropperRef, CropperWithZoomProps>
             step={zoomStep}
             value={zoom}
             onChange={event => updateZoom(Number(event.target.value))}
-            className="h-2 min-w-0 flex-1 cursor-pointer accent-lime-600"
+            className="h-11 min-w-0 flex-1 cursor-pointer accent-lime-500"
             aria-label="Масштаб зображення"
+            aria-valuetext={`${Math.round(zoom * 100)}%`}
           />
 
-          <Button
+          <button
             type="button"
-            size="sm"
-            variant="outline"
-            className="size-9 p-0"
+            className={POPUP_ICON_BUTTON_CLASS_NAME}
             disabled={zoom >= maxZoom}
             onClick={() => updateZoom(zoom + zoomStep)}
             aria-label="Збільшити масштаб">
-            <PlusIcon className="size-4" />
-          </Button>
-
-          <span className="w-12 text-right text-xs tabular-nums text-zinc-400">{Math.round(zoom * 100)}%</span>
+            <PlusIcon className="size-5" />
+          </button>
         </div>
+        <p className="text-center text-[0.9375rem] text-zinc-400">Перетягніть зображення, щоб обрати кадр</p>
       </div>
     );
   },

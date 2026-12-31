@@ -1,12 +1,11 @@
 import Image from 'next/image';
 import { ColumnDef } from '@tanstack/react-table';
 import dayjs from 'dayjs';
-import { BellIcon, EditIcon, MoreHorizontalIcon, TrashIcon } from 'lucide-react';
+import { BellIcon, EditIcon, TrashIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 
 import { NewsModel } from '@/entities/news';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { newsPageState } from './state/news-page.state';
 import { UserNicknameText } from '@/entities/user/ui/user-text';
 
@@ -74,53 +73,39 @@ export const columns: ColumnDef<NewsModel>[] = [
     id: 'actions',
     header: () => <div>Дії</div>,
     cell: observer(({ row }) => (
-      <Popover
-        className="flex w-fit flex-col gap-2"
-        trigger={
-          <Button size="icon" variant="secondary">
-            <MoreHorizontalIcon className="size-4" />
-          </Button>
-        }>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+      <RowMenu title={`Дії: ${row.original.title}`}>
+        <MenuItem
+          icon={<EditIcon />}
+          onSelect={() =>
             newsPageState.manageNews.modal.open({
               news: row.original.data,
               mode: 'manage',
             })
           }>
-          <EditIcon className="size-4 text-yellow-500" />
           Редагувати
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+        </MenuItem>
+        <MenuItem
+          icon={<BellIcon />}
+          onSelect={() =>
             newsPageState.manageNews.modal.open({
               news: row.original.data,
               mode: 'announce',
             })
           }>
-          <BellIcon className="size-4 text-lime-500" />
           Надіслати сповіщення
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+        </MenuItem>
+        <MenuItem
+          icon={<TrashIcon />}
+          danger
+          onSelect={() =>
             newsPageState.manageNews.modal.open({
               news: row.original.data,
               mode: 'delete',
             })
           }>
-          <TrashIcon className="size-4 text-red-500" />
           Видалити
-        </Button>
-      </Popover>
+        </MenuItem>
+      </RowMenu>
     )),
   },
 ];

@@ -1,10 +1,9 @@
 import { WeekendModel } from '@/entities/weekend/weekend.model';
-import { Button } from '@/shared/ui/atoms/button';
 import { ColumnDef } from '@tanstack/react-table';
-import { BellIcon, EditIcon, MoreHorizontalIcon, Repeat2Icon, TrashIcon } from 'lucide-react';
+import { BellIcon, EditIcon, Repeat2Icon, TrashIcon } from 'lucide-react';
 
 import { observer } from 'mobx-react-lite';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { weekendsPageState } from './state/weekends-page.state';
 import { WeekendGamesCell } from './ui/weekend-games-cell';
 
@@ -56,69 +55,52 @@ export const columns: ColumnDef<WeekendModel>[] = [
     header: () => <div>Дії</div>,
     cell: observer(({ row }) => {
       return (
-        <Popover
-          className="w-fit flex flex-col gap-2"
-          trigger={
-            <Button size="icon" variant="secondary">
-              <MoreHorizontalIcon className="w-4 h-4" />
-            </Button>
-          }>
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
+        <RowMenu title={`Дії: ${row.original.name}`}>
+          <MenuItem
+            icon={<Repeat2Icon />}
+            onSelect={() => {
               weekendsPageState.manageWeekend.modal.open({
                 weekend: row.original.data,
                 mode: 'reverse',
               });
             }}>
-            <Repeat2Icon className="w-4 h-4 text-sky-500" />
             Створити зворотній анонс
-          </Button>
+          </MenuItem>
 
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
+          <MenuItem
+            icon={<EditIcon />}
+            onSelect={() => {
               weekendsPageState.manageWeekend.modal.open({
                 weekend: row.original.data,
                 mode: 'manage',
               });
             }}>
-            <EditIcon className="w-4 h-4 text-yellow-500" />
             Редагувати
-          </Button>
+          </MenuItem>
 
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
+          <MenuItem
+            icon={<BellIcon />}
+            onSelect={() => {
               weekendsPageState.manageWeekend.modal.open({
                 weekend: row.original.data,
                 mode: 'announce',
               });
             }}>
-            <BellIcon className="w-4 h-4 text-lime-500" />
             Надіслати сповіщення
-          </Button>
+          </MenuItem>
 
-          <Button
-            variant="secondary"
-            align="left"
-            size="sm"
-            onClick={() => {
+          <MenuItem
+            icon={<TrashIcon />}
+            danger
+            onSelect={() => {
               weekendsPageState.manageWeekend.modal.open({
                 weekend: row.original.data,
                 mode: 'delete',
               });
             }}>
-            <TrashIcon className="w-4 h-4 text-red-500" />
             Видалити
-          </Button>
-        </Popover>
+          </MenuItem>
+        </RowMenu>
       );
     }),
   },

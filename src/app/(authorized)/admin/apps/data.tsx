@@ -1,13 +1,12 @@
 import { ColumnDef } from '@tanstack/react-table';
 import dayjs from 'dayjs';
-import { CirclePauseIcon, CirclePlayIcon, EditIcon, KeyRoundIcon, MoreHorizontalIcon, TrashIcon } from 'lucide-react';
+import { CirclePauseIcon, CirclePlayIcon, EditIcon, KeyRoundIcon, TrashIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 
 import { SSO_SCOPES, sortScopes } from '@/entities/sso/scopes';
 import { getClientDomain } from '@/entities/sso/client-domain';
 import type { SsoAdminClient } from '@/shared/sdk/sso/sso.api';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { appsPageState } from './state/apps-page.state';
 
 const shortClientId = (clientId: string) =>
@@ -86,36 +85,22 @@ export const columns: ColumnDef<SsoAdminClient>[] = [
       const open = (mode: 'manage' | 'rotate' | 'toggle' | 'delete') => appsPageState.manage.modal.open({ app, mode });
 
       return (
-        <Popover
-          className="flex w-fit flex-col gap-2"
-          trigger={
-            <Button size="icon" variant="secondary" aria-label={`Дії для ${app.name}`}>
-              <MoreHorizontalIcon className="size-4" />
-            </Button>
-          }>
-          <Button size="sm" variant="secondary" align="left" onClick={() => open('manage')}>
-            <EditIcon className="size-4 text-yellow-500" />
+        <RowMenu title={`Дії: ${row.original.name}`}>
+          <MenuItem icon={<EditIcon />} onSelect={() => open('manage')}>
             Редагувати
-          </Button>
+          </MenuItem>
           {app.confidential && (
-            <Button size="sm" variant="secondary" align="left" onClick={() => open('rotate')}>
-              <KeyRoundIcon className="size-4 text-sky-400" />
+            <MenuItem icon={<KeyRoundIcon />} onSelect={() => open('rotate')}>
               Згенерувати новий секрет
-            </Button>
+            </MenuItem>
           )}
-          <Button size="sm" variant="secondary" align="left" onClick={() => open('toggle')}>
-            {app.disabled ? (
-              <CirclePlayIcon className="size-4 text-green-400" />
-            ) : (
-              <CirclePauseIcon className="size-4 text-amber-500" />
-            )}
+          <MenuItem icon={app.disabled ? <CirclePlayIcon /> : <CirclePauseIcon />} onSelect={() => open('toggle')}>
             {app.disabled ? 'Увімкнути' : 'Вимкнути'}
-          </Button>
-          <Button size="sm" variant="secondary" align="left" className="text-red-300" onClick={() => open('delete')}>
-            <TrashIcon className="size-4 text-red-500" />
+          </MenuItem>
+          <MenuItem icon={<TrashIcon />} danger onSelect={() => open('delete')}>
             Видалити
-          </Button>
-        </Popover>
+          </MenuItem>
+        </RowMenu>
       );
     }),
   },

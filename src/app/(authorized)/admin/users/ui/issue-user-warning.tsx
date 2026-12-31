@@ -1,78 +1,54 @@
-import { Button } from '@/shared/ui/atoms/button';
-import { Textarea } from '@/shared/ui/atoms/textarea';
-import {
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from '@/shared/ui/organisms/drawer';
-import { CreateUserWarningResponse } from '@/shared/sdk/types';
+import { FC, useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { FC, PropsWithChildren, useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
+
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
+import { CreateUserWarningResponse } from '@/shared/sdk/types';
+import { Textarea } from '@/shared/ui/atoms/textarea';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
 import { issueUserWarningState, IssueUserWarningState } from '../state/issue-user-warning.state';
 
-const IssueUserWarningModal: FC<
-  PropsWithChildren<{
-    model?: IssueUserWarningState;
-    onSuccess?: (response: CreateUserWarningResponse) => void;
-  }>
-> = observer(({ model = issueUserWarningState, children, onSuccess }) => {
+const MIN_REASON_LENGTH = 3;
+
+const IssueUserWarningModal: FC<{
+  model?: IssueUserWarningState;
+  onSuccess?: (response: CreateUserWarningResponse) => void;
+}> = observer(({ model = issueUserWarningState, onSuccess }) => {
   const [reason, setReason] = useState('');
-  const user = model.visibility.payload?.user;
+  const [hasError, setHasError] = useState(false);
+  const { isOpen, payload } = model.visibility;
+  const isReasonValid = reason.trim().length >= MIN_REASON_LENGTH;
 
   useEffect(() => {
-    if (model.visibility.isOpen) {
-      setReason('');
-    }
-  }, [model.visibility.isOpen]);
+    setReason('');
+    setHasError(false);
+  }, [isOpen]);
 
   const submit = () => {
-    const trimmedReason = reason.trim();
-
-    if (trimmedReason.length < 3) {
-      toast.error('Вкажіть причину попередження');
+    if (!isReasonValid) {
+      setHasError(true);
       return;
     }
 
-    model.issueWarning(trimmedReason, onSuccess);
+    model.issueWarning(reason.trim(), onSuccess);
   };
 
   return (
-    <Drawer open={model.visibility.isOpen} onOpenChange={model.visibility.switch}>
-      {children && <DrawerTrigger asChild>{children}</DrawerTrigger>}
-      <DrawerContent>
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
-          <DrawerHeader>
-            <DrawerTitle>
-              Видати попередження <span className="text-primary">{user?.nickname}</span>
-            </DrawerTitle>
-          </DrawerHeader>
-
-          <DrawerBody>
-            <Textarea
-              label="Причина"
-              value={reason}
-              autoFocus
-              disabled={model.loader.isLoading}
-              onChange={event => setReason(event.target.value)}
-            />
-          </DrawerBody>
-
-          <DrawerFooter className="border-t border-white/10 pt-4 sm:flex-row sm:justify-between">
-            <Button variant="outline" disabled={model.loader.isLoading} onClick={() => model.visibility.close()}>
-              Скасувати
-            </Button>
-            <Button disabled={model.loader.isLoading} onClick={submit}>
-              Видати
-            </Button>
-          </DrawerFooter>
-        </div>
-      </DrawerContent>
-    </Drawer>
+    <FormDialog
+      open={isOpen}
+      onOpenChange={model.visibility.switch}
+      title="Видати попередження"
+      submitLabel="Видати"
+      isLoading={model.loader.isLoading}
+      onSubmit={submit}>
+      {payload?.user && <PlayerSubject user={payload.user} />}
+      <Textarea
+        autoFocus
+        label="Причина"
+        value={reason}
+        error={hasError && !isReasonValid ? 'Вкажіть причину' : undefined}
+        onChange={event => setReason(event.target.value)}
+      />
+    </FormDialog>
   );
 });
 

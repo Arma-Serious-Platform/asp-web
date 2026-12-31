@@ -1,12 +1,11 @@
 import { ColumnDef } from '@tanstack/react-table';
 import dayjs from 'dayjs';
-import { EditIcon, MoreHorizontalIcon, TrashIcon } from 'lucide-react';
+import { EditIcon, TrashIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 
 import { UserNicknameText } from '@/entities/user/ui/user-text';
 import { ApiKey } from '@/shared/sdk/api-keys/api-keys.schemas';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { apiKeysPageState } from './state/api-keys-page.state';
 
 export const columns: ColumnDef<ApiKey>[] = [
@@ -52,40 +51,29 @@ export const columns: ColumnDef<ApiKey>[] = [
     id: 'actions',
     header: () => <div>Дії</div>,
     cell: observer(({ row }) => (
-      <Popover
-        className="flex w-fit flex-col gap-2"
-        trigger={
-          <Button size="icon" variant="secondary">
-            <MoreHorizontalIcon className="size-4" />
-          </Button>
-        }>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+      <RowMenu title={`Дії: ${row.original.name}`}>
+        <MenuItem
+          icon={<EditIcon />}
+          onSelect={() =>
             apiKeysPageState.manage.modal.open({
               apiKey: row.original,
               mode: 'manage',
             })
           }>
-          <EditIcon className="size-4 text-yellow-500" />
           Редагувати назву
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          align="left"
-          onClick={() =>
+        </MenuItem>
+        <MenuItem
+          icon={<TrashIcon />}
+          danger
+          onSelect={() =>
             apiKeysPageState.manage.modal.open({
               apiKey: row.original,
               mode: 'delete',
             })
           }>
-          <TrashIcon className="size-4 text-red-500" />
           Видалити
-        </Button>
-      </Popover>
+        </MenuItem>
+      </RowMenu>
     )),
   },
 ];

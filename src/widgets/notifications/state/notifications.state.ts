@@ -14,10 +14,8 @@ export type NotificationFilter = 'ALL' | NotificationGroup;
 
 let notificationsSocket: Socket | null = null;
 
-export type NotificationFilter = 'ALL' | NotificationGroup;
-
 class NotificationsState {
-  isDrawerOpen = false;
+  isOpen = false;
   filter: NotificationFilter = 'ALL';
   items: Notification[] = [];
   total = 0;
@@ -40,26 +38,25 @@ class NotificationsState {
     makeAutoObservable(this);
   }
 
-  openDrawer = () => {
-    this.isDrawerOpen = true;
-    void this.loadNotifications();
-  };
-
-  closeDrawer = () => {
-    this.isDrawerOpen = false;
-  };
-
-  setDrawerOpen = (open: boolean) => {
-    this.isDrawerOpen = open;
-    if (open) {
+  setOpen = (isOpen: boolean) => {
+    this.isOpen = isOpen;
+    if (isOpen) {
       void this.loadNotifications();
     }
   };
 
   setFilter = (filter: NotificationFilter) => {
+    if (filter === this.filter) return;
+
     this.filter = filter;
+    this.items = [];
     void this.loadNotifications();
   };
+
+  /** Непрочитані в обраній групі. */
+  get unreadInFilter() {
+    return this.filter === 'ALL' ? this.unreadTotal : this.unreadByGroup[this.filter];
+  }
 
   loadUnreadCount = async () => {
     this.unreadPreloader.start();
@@ -80,21 +77,25 @@ class NotificationsState {
   };
 
   loadNotifications = async () => {
+    const { filter } = this;
     this.listPreloader.start();
     try {
-      const group = this.filter === 'ALL' ? undefined : this.filter;
+      const group = filter === 'ALL' ? undefined : filter;
       const { data } = await notificationsApi.findNotifications({
         group,
         take: 100,
         skip: 0,
       });
+      // Поки вантажилось, обрали іншу групу: цей список уже не потрібен.
+      if (filter !== this.filter) return;
+
       runInAction(() => {
         this.items = data.data;
         this.total = data.total;
       });
       await this.loadUnreadCount();
     } catch {
-      toast.error('Не вдалося завантажити нотифікації');
+      toast.error('Не вдалося завантажити сповіщення');
     } finally {
       this.listPreloader.stop();
     }
@@ -108,7 +109,7 @@ class NotificationsState {
       });
       await this.loadUnreadCount();
     } catch {
-      toast.error('Не вдалося позначити нотифікацію');
+      toast.error('Не вдалося позначити сповіщення');
     }
   };
 
@@ -125,7 +126,7 @@ class NotificationsState {
       });
       await this.loadUnreadCount();
     } catch {
-      toast.error('Не вдалося позначити нотифікації');
+      toast.error('Не вдалося позначити сповіщення');
     }
   };
 
@@ -137,7 +138,7 @@ class NotificationsState {
         this.preferences = data.preferences;
       });
     } catch {
-      toast.error('Не вдалося завантажити налаштування нотифікацій');
+      toast.error('Не вдалося завантажити налаштування сповіщень');
     } finally {
       this.preferencesPreloader.stop();
     }
@@ -146,9 +147,7 @@ class NotificationsState {
   setPreferenceEnabled = async (group: NotificationGroup, enabled: boolean) => {
     const previous = this.preferences;
     runInAction(() => {
-      this.preferences = this.preferences.map(pref =>
-        pref.group === group ? { ...pref, enabled } : pref,
-      );
+      this.preferences = this.preferences.map(pref => (pref.group === group ? { ...pref, enabled } : pref));
     });
 
     try {
@@ -170,7 +169,7 @@ class NotificationsState {
       return;
     }
 
-    if (this.isDrawerOpen) {
+    if (this.isOpen) {
       void this.loadNotifications();
       return;
     }

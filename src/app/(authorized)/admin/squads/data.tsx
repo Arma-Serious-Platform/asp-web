@@ -1,9 +1,8 @@
 import { session } from '@/entities/session/session.state';
 import { SquadModel } from '@/entities/squad/squad.model';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
 import { ColumnDef } from '@tanstack/react-table';
-import { EditIcon, MoreHorizontalIcon, TrashIcon } from 'lucide-react';
+import { EditIcon, TrashIcon } from 'lucide-react';
 
 import { observer } from 'mobx-react-lite';
 
@@ -89,41 +88,30 @@ export const columns: ColumnDef<SquadModel>[] = [
     header: () => <div>Дії</div>,
     cell: observer(({ row }) => {
       return (
-        <Popover
-          className="w-fit flex flex-col gap-2"
-          trigger={
-            <Button size="icon" variant="secondary">
-              <MoreHorizontalIcon className="w-4 h-4" />
-            </Button>
-          }>
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
+        <RowMenu title={`Дії: ${row.original.data.name}`}>
+          <MenuItem
+            icon={<EditIcon />}
+            onSelect={() => {
               squadsPageState.manageSquad.modal.open({
                 mode: 'manage',
                 squad: row.original.data,
               });
             }}>
-            <EditIcon className="w-4 h-4 text-yellow-500" />
             Редагувати
-          </Button>
+          </MenuItem>
 
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
+          <MenuItem
+            icon={<TrashIcon />}
+            danger
+            onSelect={() => {
               squadsPageState.manageSquad.modal.open({
                 mode: 'delete',
                 squad: row.original.data,
               });
             }}>
-            <TrashIcon className="w-4 h-4 text-red-500" />
             Видалити
-          </Button>
-        </Popover>
+          </MenuItem>
+        </RowMenu>
       );
     }),
   },

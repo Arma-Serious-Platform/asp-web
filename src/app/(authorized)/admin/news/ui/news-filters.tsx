@@ -43,7 +43,8 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <div className={filterControlClassName}>
         <Select
-          placeholder="Автор"
+          title="Автор"
+          clearLabel="Усі автори"
           localSearch
           options={authorOptions}
           value={filters.authorId ?? ''}
@@ -52,7 +53,8 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
       </div>
       <div className={filterControlClassName}>
         <Select
-          placeholder="Тип"
+          title="Тип"
+          clearLabel="Усі типи"
           options={typeOptions}
           value={filters.type ?? ''}
           onChange={value => setFilters({ type: value || null })}
@@ -60,7 +62,8 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
       </div>
       <div className={filterControlClassName}>
         <Select
-          placeholder="Статус"
+          title="Статус"
+          clearLabel="Усі статуси"
           options={publishedOptions}
           value={filters.published ?? ''}
           onChange={value => setFilters({ published: value || null })}
@@ -83,7 +86,7 @@ export const NewsFilters = observer(({ filters, setFilters, onReset, isFilterApp
         />
       </div>
       {isFilterApplied && (
-        <Button size="sm" variant="ghost" onClick={onReset}>
+        <Button size="md" variant="ghost" onClick={onReset}>
           Скинути
         </Button>
       )}

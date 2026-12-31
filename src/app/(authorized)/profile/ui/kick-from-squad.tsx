@@ -1,8 +1,9 @@
 'use client';
 
-import { Button } from '@/shared/ui/atoms/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogOverlay } from '@/shared/ui/organisms/dialog';
-import { Preloader } from '@/shared/ui/atoms/preloader';
+import { session } from '@/entities/session/session.state';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
+import { SquadModel } from '@/entities/squad/squad.model';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
 import { FC } from 'react';
 import { observer } from 'mobx-react-lite';
 import { KickFromSquadState, kickFromSquadState } from '../state/kick-from-squad.state';
@@ -12,45 +13,28 @@ const KickFromSquadModal: FC<{
   model?: KickFromSquadState;
   onKickSuccess?: (user: User) => void;
 }> = observer(({ model = kickFromSquadState, onKickSuccess }) => {
-  const handleKick = () => {
-    if (!model.visibility.payload?.user) {
-      return;
-    }
+  const user = model.visibility.payload?.user;
+  const tag = user?.squad?.tag ?? session.user?.data?.squad?.tag;
 
-    model.kickUser(model.visibility.payload.user.id, onKickSuccess);
+  const handleKick = () => {
+    if (user) void model.kickUser(user.id, onKickSuccess);
   };
 
-  const user = model.visibility.payload?.user;
-
   return (
-    <Dialog open={model.visibility.isOpen} onOpenChange={model.visibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            Ви впевнені, що хочете вилучити гравця <span className="text-primary">{user?.nickname}</span> з загону?
-          </DialogTitle>
-        </DialogHeader>
-
-        <Preloader isLoading={model.loader.isLoading}>
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-zinc-400">
-              Ця дія незворотна. Гравець буде вилучений з загону і зможе приєднатися до іншого загону або отримати нове
-              запрошення.
-            </p>
-
-            <div className="flex justify-between mt-4">
-              <Button variant="outline" onClick={() => model.visibility.close()}>
-                Скасувати
-              </Button>
-              <Button variant="destructive" onClick={handleKick} disabled={model.loader.isLoading}>
-                Вилучити з загону
-              </Button>
-            </div>
-          </div>
-        </Preloader>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      danger
+      open={model.visibility.isOpen}
+      onOpenChange={model.visibility.switch}
+      title="Вилучити із загону?"
+      confirmLabel="Вилучити"
+      isLoading={model.loader.isLoading}
+      onConfirm={handleKick}>
+      {user && <PlayerSubject user={user}>{user.squadRole && SquadModel.roleLabels[user.squadRole]}</PlayerSubject>}
+      <DialogLead>
+        Гравець втратить тег{tag && <b className="text-white"> [{tag}]</b>}, роль і спеціалізації. Після цього можна
+        приєднатися до іншого загону або отримати нове запрошення.
+      </DialogLead>
+    </ConfirmDialog>
   );
 });
 

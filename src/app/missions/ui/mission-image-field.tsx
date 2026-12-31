@@ -3,7 +3,6 @@
 import { FC, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { FixedCropperRef, ImageRestriction } from 'react-advanced-cropper';
-import { CropIcon, UploadIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import { Button } from '@/shared/ui/atoms/button';
@@ -22,12 +21,7 @@ type MissionImageFieldProps = {
   className?: string;
 };
 
-export const MissionImageField: FC<MissionImageFieldProps> = ({
-  previewUrl,
-  existingUrl,
-  onCropped,
-  className,
-}) => {
+export const MissionImageField: FC<MissionImageFieldProps> = ({ previewUrl, existingUrl, onCropped, className }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const cropperRef = useRef<FixedCropperRef>(null);
   const [isCropping, setIsCropping] = useState(false);
@@ -113,36 +107,41 @@ export const MissionImageField: FC<MissionImageFieldProps> = ({
       />
 
       {isCropping && cropSrc ? (
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="w-full overflow-hidden rounded-lg border border-white/10">
-            <CropperWithZoom
-              ref={cropperRef}
-              className="aspect-[2/1] h-auto max-w-full rounded-lg"
-              src={cropSrc}
-              imageRestriction={ImageRestriction.stencil}
-              stencilProps={{
-                handlers: false,
-                lines: true,
-                movable: false,
-                resizable: false,
-              }}
-              stencilSize={STENCIL}
-            />
-          </div>
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
-            <Button type="button" variant="outline" className="min-w-0 flex-1" onClick={clearCropSession}>
-              Скасувати
+        <>
+          <CropperWithZoom
+            ref={cropperRef}
+            className="aspect-[2/1] h-auto max-w-full"
+            controlsClassName="max-w-none"
+            src={cropSrc}
+            imageRestriction={ImageRestriction.stencil}
+            stencilProps={{
+              handlers: false,
+              lines: true,
+              movable: false,
+              resizable: false,
+            }}
+            stencilSize={STENCIL}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="soft"
+              size="md"
+              className="min-w-0 flex-1 sm:h-11"
+              onClick={clearCropSession}>
+              Скасувати кадр
             </Button>
-            <Button type="button" className="min-w-0 flex-1" onClick={handleApplyCrop}>
+            <Button type="button" size="md" className="min-w-0 flex-1 sm:h-11" onClick={handleApplyCrop}>
               Застосувати
             </Button>
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {displayUrl ? (
-            <div className="relative aspect-[2/1] w-full overflow-hidden rounded-lg border border-white/10 bg-black/80">
-              {previewUrl ? (
+          <div className="relative grid aspect-[2/1] w-full place-items-center overflow-hidden rounded-[14px] bg-black/40">
+            {!displayUrl && <span className="p-3 text-base text-zinc-300">Рекомендовано 512×256</span>}
+            {displayUrl &&
+              (previewUrl ? (
                 // Object URL from crop
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={displayUrl} alt="Зображення місії" className="size-full object-contain" />
@@ -154,31 +153,26 @@ export const MissionImageField: FC<MissionImageFieldProps> = ({
                   className="object-contain"
                   unoptimized={!displayUrl.startsWith('https')}
                 />
-              )}
-            </div>
-          ) : (
-            <div className="relative flex aspect-[2/1] w-full items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-black/80">
-              <span className="text-sm text-zinc-500">Рекомендовано 512×256</span>
-            </div>
-          )}
+              ))}
+          </div>
 
-          <div className="flex min-w-0 w-full flex-col gap-2">
+          <div className="flex gap-2">
             <Button
               type="button"
-              variant={displayUrl ? 'outline' : 'default'}
-              className="h-auto min-w-0 w-full whitespace-normal"
+              variant="soft"
+              size="md"
+              className="min-w-0 flex-1 sm:h-11"
               onClick={() => inputRef.current?.click()}>
-              <UploadIcon className="size-4 shrink-0" />
-              {displayUrl ? 'Обрати інше зображення' : 'Обрати зображення'}
+              {displayUrl ? 'Обрати інше' : 'Обрати зображення'}
             </Button>
             {existingUrl && !previewUrl && (
               <Button
                 type="button"
-                variant="outline"
-                className="h-auto min-w-0 w-full whitespace-normal"
+                variant="soft"
+                size="md"
+                className="min-w-0 flex-1 sm:h-11"
                 disabled={isRecropLoading}
                 onClick={handleRecropExisting}>
-                <CropIcon className="size-4 shrink-0" />
                 Обрізати
               </Button>
             )}
