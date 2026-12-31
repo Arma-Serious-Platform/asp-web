@@ -1,12 +1,14 @@
 import { ColumnDef } from '@tanstack/react-table';
 import dayjs from 'dayjs';
-import { CirclePauseIcon, CirclePlayIcon, EditIcon, KeyRoundIcon, TrashIcon } from 'lucide-react';
-import { observer } from 'mobx-react-lite';
+import { CirclePauseIcon, CirclePlayIcon, KeyRoundIcon, Trash2Icon } from 'lucide-react';
 
-import { SSO_SCOPES, sortScopes } from '@/entities/sso/scopes';
 import { getClientDomain } from '@/entities/sso/client-domain';
+import { SSO_SCOPES, sortScopes } from '@/entities/sso/scopes';
 import type { SsoAdminClient } from '@/shared/sdk/sso/sso.api';
-import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
+import { MenuItem, MenuSeparator, RowMenu } from '@/shared/ui/moleculas/menu';
+import { cn } from '@/shared/utils/cn';
+import { EditButton } from '../ui/row-actions';
+import { StatusDot } from '../ui/status-dot';
 import { appsPageState } from './state/apps-page.state';
 
 const shortClientId = (clientId: string) =>
@@ -14,94 +16,91 @@ const shortClientId = (clientId: string) =>
 
 export const columns: ColumnDef<SsoAdminClient>[] = [
   {
-    accessorKey: 'name',
-    header: () => <div>Назва</div>,
-    cell: ({ row }) => {
-      const app = row.original;
-      return (
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={app.disabled ? 'font-medium text-zinc-400' : 'font-medium text-zinc-100'}>{app.name}</span>
-            {app.firstParty ? (
-              <span className="rounded-full border border-lime-700 bg-lime-700/30 px-1.5 text-[10px] font-semibold tracking-[0.1em] text-lime-200 uppercase">
-                Офіційний
-              </span>
-            ) : (
-              <span className="rounded-full border border-white/20 bg-white/5 px-1.5 text-[10px] font-semibold tracking-[0.1em] text-zinc-300 uppercase">
-                Сторонній
-              </span>
-            )}
-          </div>
-          <div className="text-xs text-zinc-400">{getClientDomain(app.redirectUris) ?? '—'}</div>
-        </div>
-      );
-    },
+    id: 'name',
+    header: 'Назва',
+    meta: { width: 'minmax(0,2fr)' },
+    cell: ({ row }) => (
+      <>
+        <span className={cn('mr-2', row.original.disabled && 'text-zinc-400')}>{row.original.name}</span>
+        <span
+          className={cn(
+            'inline-block rounded-md px-2 text-sm leading-5.5 font-semibold whitespace-nowrap',
+            row.original.firstParty ? 'bg-lime-600/30 text-lime-200' : 'bg-white/12 text-zinc-300',
+          )}>
+          {row.original.firstParty ? 'Офіційний' : 'Сторонній'}
+        </span>
+        <span className="block text-[0.9375rem] font-normal text-zinc-400">
+          {getClientDomain(row.original.redirectUris) ?? '—'}
+        </span>
+      </>
+    ),
   },
   {
-    accessorKey: 'clientId',
-    header: () => <div>Client ID</div>,
+    id: 'clientId',
+    header: 'Client ID',
+    meta: { width: 'minmax(0,1.1fr)', label: 'Client ID' },
     cell: ({ row }) => (
-      <code title={row.original.clientId} className="rounded bg-white/6 px-1.5 py-0.5 text-xs text-zinc-300">
+      <code title={row.original.clientId} className="text-[0.9375rem] text-zinc-300">
         {shortClientId(row.original.clientId)}
       </code>
     ),
   },
   {
-    accessorKey: 'allowedScopes',
-    header: () => <div>Доступи</div>,
+    id: 'allowedScopes',
+    header: 'Доступи',
+    meta: { width: 'minmax(0,1.3fr)', label: 'Доступи' },
+    cell: ({ row }) =>
+      sortScopes(row.original.allowedScopes)
+        .map(scope => SSO_SCOPES[scope].short)
+        .join(', ') || '—',
+  },
+  {
+    id: 'disabled',
+    header: 'Статус',
+    meta: { width: 'minmax(0,0.8fr)' },
     cell: ({ row }) => (
-      <div className="text-sm text-zinc-300">
-        {sortScopes(row.original.allowedScopes)
-          .map(scope => SSO_SCOPES[scope].short)
-          .join(', ') || '—'}
-      </div>
+      <StatusDot tone={row.original.disabled ? 'danger' : 'success'}>
+        {row.original.disabled ? 'Вимкнено' : 'Активний'}
+      </StatusDot>
     ),
   },
   {
-    accessorKey: 'disabled',
-    header: () => <div>Статус</div>,
-    cell: ({ row }) =>
-      row.original.disabled ? (
-        <span className="text-sm text-red-300">Вимкнено</span>
-      ) : (
-        <span className="text-sm text-green-300">Активний</span>
-      ),
-  },
-  {
-    accessorKey: 'createdAt',
-    header: () => <div>Створено</div>,
+    id: 'createdAt',
+    header: 'Створено',
+    meta: { width: 'minmax(0,1.1fr)', label: 'Створено' },
     cell: ({ row }) => (
-      <div className="text-sm text-zinc-400">
-        {dayjs(row.original.createdAt).format('DD.MM.YYYY HH:mm')}
-        {row.original.createdBy && <div>{row.original.createdBy.nickname}</div>}
-      </div>
+      <>
+        <span className="text-zinc-300">{dayjs(row.original.createdAt).format('DD.MM.YYYY HH:mm')}</span>
+        {row.original.createdBy && <span className="text-zinc-400"> {row.original.createdBy.nickname}</span>}
+      </>
     ),
   },
   {
     id: 'actions',
-    header: () => <div>Дії</div>,
-    cell: observer(({ row }) => {
+    meta: { width: '5.375rem' },
+    cell: ({ row }) => {
       const app = row.original;
       const open = (mode: 'manage' | 'rotate' | 'toggle' | 'delete') => appsPageState.manage.modal.open({ app, mode });
 
       return (
-        <RowMenu title={`Дії: ${row.original.name}`}>
-          <MenuItem icon={<EditIcon />} onSelect={() => open('manage')}>
-            Редагувати
-          </MenuItem>
-          {app.confidential && (
-            <MenuItem icon={<KeyRoundIcon />} onSelect={() => open('rotate')}>
-              Згенерувати новий секрет
+        <>
+          <EditButton name={app.name} onClick={() => open('manage')} />
+          <RowMenu title={`Дії: ${app.name}`}>
+            {app.confidential && (
+              <MenuItem icon={<KeyRoundIcon />} onSelect={() => open('rotate')}>
+                Згенерувати новий секрет
+              </MenuItem>
+            )}
+            <MenuItem icon={app.disabled ? <CirclePlayIcon /> : <CirclePauseIcon />} onSelect={() => open('toggle')}>
+              {app.disabled ? 'Увімкнути' : 'Вимкнути'}
             </MenuItem>
-          )}
-          <MenuItem icon={app.disabled ? <CirclePlayIcon /> : <CirclePauseIcon />} onSelect={() => open('toggle')}>
-            {app.disabled ? 'Увімкнути' : 'Вимкнути'}
-          </MenuItem>
-          <MenuItem icon={<TrashIcon />} danger onSelect={() => open('delete')}>
-            Видалити
-          </MenuItem>
-        </RowMenu>
+            <MenuSeparator />
+            <MenuItem icon={<Trash2Icon />} danger onSelect={() => open('delete')}>
+              Видалити
+            </MenuItem>
+          </RowMenu>
+        </>
       );
-    }),
+    },
   },
 ];

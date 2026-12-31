@@ -1,126 +1,128 @@
 'use client';
 
-import { ColumnDef, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
+import { CSSProperties } from 'react';
+import { Cell, ColumnDef, RowData, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/shared/ui/moleculas/table';
-import { Button } from '../../atoms/button';
+import { CARD_CLASS_NAME } from '@/shared/ui/design-system';
+import { DataList, DataListProps } from '@/shared/ui/organisms/data-list';
+import { cn } from '@/shared/utils/cn';
 
-import { LoaderIcon } from 'lucide-react';
-import classNames from 'classnames';
-
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
-  data: TData[];
-  total?: number;
-  isLoading?: boolean;
-  onLoadMore?: () => void;
+declare module '@tanstack/react-table' {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface ColumnMeta<TData extends RowData, TValue> {
+    /** Ширина колонки, як у grid-template-columns. */
+    width?: string;
+    /** Підпис перед значенням, коли таблиця вузька й рядок показано карткою. */
+    label?: string;
+  }
 }
 
-export function DataTable<TData, TValue>({
+type DataTableProps<TData> = Omit<DataListProps, 'count'> & {
+  label: string;
+  /** Перша колонка головна: у картці вона стає заголовком. Колонка з id «actions» тримає кнопки рядка. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  columns: ColumnDef<TData, any>[];
+  data: TData[];
+  getRowClassName?: (item: TData) => string | undefined;
+  /** У рядку одна кнопка: у картці вона стоїть посередині, а не поруч із заголовком. */
+  hasSingleAction?: boolean;
+};
+
+const ACTIONS_COLUMN_ID = 'actions';
+
+const ROW_CLASS_NAME =
+  'grid items-center gap-x-2.5 gap-y-0.5 pr-3 pl-4 @min-[860px]:grid-cols-(--columns) @min-[860px]:gap-x-4 @min-[860px]:gap-y-0 @min-[860px]:pl-5';
+
+const renderCell = <TData,>(cell: Cell<TData, unknown>) => flexRender(cell.column.columnDef.cell, cell.getContext());
+
+/** Таблиця, яка на вузькому екрані складається в картки, тож її не треба гортати вбік. */
+export function DataTable<TData>({
+  label,
   columns,
   data,
-  total = 0,
-  isLoading = false,
-  onLoadMore,
-}: DataTableProps<TData, TValue>) {
-  const table = useReactTable({
-    data,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
-
-  const headerGroups = table.getHeaderGroups();
-  const hasActions = headerGroups.some(headerGroup => headerGroup.headers.some(header => header.id === 'actions'));
-  const isInitialLoading = isLoading && data.length === 0;
+  getRowClassName,
+  hasSingleAction,
+  ...listProps
+}: DataTableProps<TData>) {
+  const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel() });
+  const headers = table.getFlatHeaders();
+  const style = {
+    '--columns': headers.map(header => header.column.columnDef.meta?.width ?? 'minmax(0,1fr)').join(' '),
+  } as CSSProperties;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black/60 shadow-md">
-      <Table>
-        <TableHeader className="sticky top-0 z-10 border-b border-white/10 bg-black/80/80 backdrop-blur">
-          {headerGroups.map(headerGroup => (
-            <TableRow key={headerGroup.id} className="hover:bg-transparent">
-              {headerGroup.headers.map((header, index) => {
-                return (
-                  <TableHead
-                    key={header.id}
-                    className={classNames(
-                      'whitespace-nowrap bg-black/80 text-xs font-semibold uppercase tracking-[0.12em] text-zinc-400',
-                      {
-                        'sticky right-0 bg-black': index === headerGroup.headers.length - 1 && hasActions,
-                      },
-                    )}>
-                    {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                );
-              })}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {isInitialLoading ? (
-            <TableRow>
-              <TableCell
-                colSpan={columns.length}
-                className={classNames('h-24 w-full bg-black/40 text-center', {
-                  'sticky right-0': hasActions,
-                })}>
-                <div className="flex h-full items-center justify-center">
-                  <LoaderIcon className="h-8 w-8 animate-spin text-zinc-300" />
-                </div>
-              </TableCell>
-            </TableRow>
-          ) : table.getRowModel().rows?.length ? (
-            table.getRowModel().rows.map(row => (
-              <TableRow
-                key={row.id}
-                data-state={row.getIsSelected() && 'selected'}
-                className="border-b border-white/5 last:border-b-0 hover:bg-white/5">
-                {row.getVisibleCells().map(cell => (
-                  <TableCell key={cell.id} className="text-sm text-zinc-100">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))
-          ) : (
-            <TableRow>
-              <TableCell colSpan={columns.length} className="h-24 bg-black/40 text-center text-sm text-zinc-400">
-                Не знайдено результатів
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-        {data.length > 0 && (
-          <TableFooter>
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={columns.length} className="bg-black/70 text-xs text-zinc-300">
-                <div className="flex items-center justify-between">
-                  {total > 0 && data.length > 0 && (
-                    <div>
-                      Показано: {data.length} з {total}
-                    </div>
-                  )}
+    <DataList count={data.length} {...listProps}>
+      <div role="table" aria-label={label} style={style} className={cn(CARD_CLASS_NAME, 'overflow-hidden')}>
+        <div role="rowgroup" className="hidden border-b border-white/10 @min-[860px]:block">
+          <div role="row" className={cn(ROW_CLASS_NAME, 'min-h-10.5 text-sm text-zinc-400')}>
+            {headers.map(header => (
+              <span key={header.id} role="columnheader">
+                {header.id === ACTIONS_COLUMN_ID ? (
+                  <span className="sr-only">Дії</span>
+                ) : (
+                  flexRender(header.column.columnDef.header, header.getContext())
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
 
-                  {total !== data.length && onLoadMore && (
-                    <Button className="ml-4" variant="outline" size="sm" disabled={isLoading} onClick={onLoadMore}>
-                      {isLoading && <LoaderIcon className="size-4 animate-spin" />}
-                      Показати більше
-                    </Button>
-                  )}
+        <div role="rowgroup" className="divide-y divide-white/7">
+          {table.getRowModel().rows.map(row => {
+            const cells = row.getVisibleCells();
+            const [main, ...rest] = cells.filter(cell => cell.column.id !== ACTIONS_COLUMN_ID);
+            const actions = cells.find(cell => cell.column.id === ACTIONS_COLUMN_ID);
+
+            return (
+              <div
+                key={row.id}
+                role="row"
+                className={cn(
+                  ROW_CLASS_NAME,
+                  'grid-cols-[minmax(0,1fr)_auto] py-2.5 leading-snug transition-colors @min-[860px]:min-h-13 @min-[860px]:py-1.25 @min-[860px]:hover:bg-white/3.5',
+                  getRowClassName?.(row.original),
+                )}>
+                <div
+                  role="cell"
+                  className="min-w-0 text-[1.0625rem] font-semibold wrap-anywhere @min-[860px]:text-base [&_a]:whitespace-normal">
+                  {renderCell(main)}
                 </div>
-              </TableCell>
-            </TableRow>
-          </TableFooter>
-        )}
-      </Table>
-    </div>
+
+                <div
+                  className={cn(
+                    'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 @min-[860px]:contents',
+                    !hasSingleAction && 'col-span-full',
+                  )}>
+                  {rest.map(cell => (
+                    <div
+                      key={cell.id}
+                      role="cell"
+                      className="min-w-0 wrap-anywhere @max-[860px]:has-data-wide-only:hidden [&_a]:whitespace-normal">
+                      {cell.column.columnDef.meta?.label && (
+                        <span className="mr-1.5 text-zinc-400 @min-[860px]:hidden">
+                          {cell.column.columnDef.meta.label}
+                        </span>
+                      )}
+                      {renderCell(cell)}
+                    </div>
+                  ))}
+                </div>
+
+                {actions && (
+                  <div
+                    role="cell"
+                    className={cn(
+                      'col-start-2 row-start-1 flex justify-end gap-1.5 @min-[860px]:col-auto @min-[860px]:row-auto',
+                      hasSingleAction && 'row-span-2 self-center @min-[860px]:row-auto',
+                    )}>
+                    {renderCell(actions)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </DataList>
   );
 }

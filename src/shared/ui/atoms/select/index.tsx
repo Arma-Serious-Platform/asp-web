@@ -284,11 +284,7 @@ const Select: FC<SingleSelectProps | MultipleSelectProps> = props => {
         event.preventDefault();
         handleOpenChange(true);
       }}>
-      <span
-        className={cn(
-          'min-w-0 flex-1 truncate',
-          (!selectedOptions.length || summary) && !clearLabel && 'text-zinc-400',
-        )}>
+      <span className={cn('min-w-0 flex-1 truncate', (!selectedOptions.length || summary) && 'text-zinc-400')}>
         {text || placeholder || 'Оберіть'}
       </span>
       {props.multiple && !summary && props.value.length > 1 && (

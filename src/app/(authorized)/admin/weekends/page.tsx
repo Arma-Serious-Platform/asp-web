@@ -1,17 +1,15 @@
 'use client';
 
-import { AdminSidebar } from '@/app/(authorized)/admin/ui/admin-sidebar';
-import { Layout } from '@/widgets/layout';
+import { AddButton, AdminLayout } from '@/app/(authorized)/admin/ui/admin-layout';
 import { observer } from 'mobx-react-lite';
 import { useEffect, useMemo } from 'react';
 import { parseAsArrayOf, parseAsString, useQueryStates } from 'nuqs';
 
 import { weekendsPageState } from './state/weekends-page.state';
 
-import { DataTable } from '@/shared/ui/organisms/data-table';
-import { columns } from './data';
-import { Button } from '@/shared/ui/atoms/button';
+import { DataList } from '@/shared/ui/organisms/data-list';
 import { ManageWeekendModal } from './ui/manage';
+import { WeekendCard } from './ui/weekend-card';
 import { WeekendFilters, WeekendFiltersState } from './ui/weekend-filters';
 import { FindWeekendsDto } from '@/shared/sdk/types';
 
@@ -48,11 +46,11 @@ const AdminPage = observer(() => {
     () =>
       Boolean(
         params.missionIds?.length ||
-          params.hqSquadId ||
-          params.adminId ||
-          params.dateFrom ||
-          params.dateTo ||
-          params.published,
+        params.hqSquadId ||
+        params.adminId ||
+        params.dateFrom ||
+        params.dateTo ||
+        params.published,
       ),
     [params],
   );
@@ -67,41 +65,42 @@ const AdminPage = observer(() => {
 
   const refresh = () => weekendsPageState.pagination.init(toWeekendListQuery(params));
 
+  const reset = () => setParams({ ...emptyFilters });
+
+  const { manageWeekend, pagination } = weekendsPageState;
+
   return (
-    <Layout className="flex w-full mt-10 container mx-auto h-full">
-      <div className="flex flex-col bg-card w-full p-4 paper">
-        <ManageWeekendModal
-          state={weekendsPageState.manageWeekend}
-          onCreateSuccess={refresh}
-          onUpdateSuccess={refresh}
-          onDeleteSuccess={refresh}
-        />
-        <AdminSidebar className="mb-4" />
-        <div className="mb-2 flex justify-between items-center">
-          <h1 className="text-2xl font-bold">Анонси</h1>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => weekendsPageState.manageWeekend.modal.open({ mode: 'manage' })}>
-            Додати анонс
-          </Button>
-        </div>
+    <AdminLayout
+      title="Анонси"
+      total={pagination.total}
+      action={<AddButton onClick={() => manageWeekend.modal.open({ mode: 'manage' })}>Додати анонс</AddButton>}>
+      <ManageWeekendModal
+        state={manageWeekend}
+        onCreateSuccess={refresh}
+        onUpdateSuccess={refresh}
+        onDeleteSuccess={refresh}
+      />
 
-        <WeekendFilters
-          filters={params}
-          setFilters={patch => setParams(patch)}
-          isFilterApplied={isFilterApplied}
-          onReset={() => setParams({ ...emptyFilters })}
-        />
+      <WeekendFilters
+        filters={params}
+        setFilters={patch => setParams(patch)}
+        isFilterApplied={isFilterApplied}
+        onReset={reset}
+      />
 
-        <DataTable
-          columns={columns}
-          data={weekendsPageState.pagination.data}
-          total={weekendsPageState.pagination.total}
-          isLoading={weekendsPageState.pagination.loader.isLoading}
-        />
-      </div>
-    </Layout>
+      <DataList
+        count={pagination.data.length}
+        total={pagination.total}
+        isLoading={pagination.loader.isLoading}
+        onLoadMore={() => void pagination.loadMore()}
+        onReset={isFilterApplied ? reset : undefined}>
+        <ul className="grid gap-2">
+          {pagination.data.map(weekend => (
+            <WeekendCard key={weekend.id} weekend={weekend.data} />
+          ))}
+        </ul>
+      </DataList>
+    </AdminLayout>
   );
 });
 

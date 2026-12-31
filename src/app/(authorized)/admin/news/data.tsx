@@ -1,111 +1,81 @@
-import Image from 'next/image';
 import { ColumnDef } from '@tanstack/react-table';
 import dayjs from 'dayjs';
-import { BellIcon, EditIcon, TrashIcon } from 'lucide-react';
-import { observer } from 'mobx-react-lite';
+import { BellIcon, NewspaperIcon, Trash2Icon } from 'lucide-react';
 
 import { NewsModel } from '@/entities/news';
-import { MenuItem, RowMenu } from '@/shared/ui/moleculas/menu';
-import { newsPageState } from './state/news-page.state';
 import { UserNicknameText } from '@/entities/user/ui/user-text';
+import { MenuItem, MenuSeparator, RowMenu } from '@/shared/ui/moleculas/menu';
+import { AdminImage } from '../ui/admin-image';
+import { EditButton } from '../ui/row-actions';
+import { StatusDot } from '../ui/status-dot';
+import { newsPageState } from './state/news-page.state';
 
 export const columns: ColumnDef<NewsModel>[] = [
   {
-    accessorKey: 'image',
-    header: () => <div>Зображення</div>,
-    cell: ({ row }) => {
-      const url = row.original.data.image?.url;
-      return (
-        <div className="flex size-12 items-center justify-center overflow-hidden rounded-md border border-white/10 bg-black/60">
-          {url ? (
-            <Image
-              src={url}
-              alt={row.original.title}
-              width={48}
-              height={48}
-              className="size-12 object-cover"
-              unoptimized={!url.startsWith('https')}
-            />
-          ) : (
-            <span className="text-[10px] text-zinc-500">—</span>
-          )}
-        </div>
-      );
-    },
-  },
-  {
-    accessorKey: 'title',
-    header: () => <div>Заголовок</div>,
-    cell: ({ row }) => <div className="max-w-xs truncate font-medium text-zinc-100">{row.original.title}</div>,
-  },
-  {
-    accessorKey: 'type',
-    header: () => <div>Тип</div>,
-    cell: ({ row }) => <div className="text-sm text-zinc-300">{row.original.typeLabel}</div>,
-  },
-  {
-    accessorKey: 'published',
-    header: () => <div>Статус</div>,
+    id: 'title',
+    header: 'Заголовок',
+    meta: { width: 'minmax(0,2.4fr)' },
     cell: ({ row }) => (
-      <div className={row.original.data.published ? 'text-green-400' : 'text-zinc-500'}>
+      <span className="flex items-center gap-3">
+        <AdminImage isCover url={row.original.data.image?.url} icon={NewspaperIcon} />
+        <span className="min-w-0">{row.original.title}</span>
+      </span>
+    ),
+  },
+  {
+    id: 'type',
+    header: 'Тип',
+    cell: ({ row }) => row.original.typeLabel,
+  },
+  {
+    id: 'published',
+    header: 'Статус',
+    cell: ({ row }) => (
+      <StatusDot tone={row.original.data.published ? 'success' : 'warning'}>
         {row.original.data.published ? 'Опубліковано' : 'Чернетка'}
-      </div>
+      </StatusDot>
     ),
   },
   {
-    accessorKey: 'date',
-    header: () => <div>Дата</div>,
+    id: 'date',
+    header: 'Дата',
+    meta: { width: '5.75rem' },
     cell: ({ row }) => (
-      <div className="text-sm text-zinc-400">{dayjs(row.original.data.date).format('DD.MM.YYYY')}</div>
+      <span className="text-zinc-300 tabular-nums">{dayjs(row.original.data.date).format('DD.MM.YYYY')}</span>
     ),
   },
   {
-    accessorKey: 'author',
-    header: () => <div>Автор</div>,
+    id: 'author',
+    header: 'Автор',
+    meta: { width: 'minmax(0,0.8fr)', label: 'Автор' },
     cell: ({ row }) =>
       row.original.data.author ? (
-        <UserNicknameText user={row.original.data.author} link={false} className="text-sm" />
+        <UserNicknameText user={row.original.data.author} link={false} className="font-semibold" />
       ) : (
-        <span className="text-zinc-500">—</span>
+        <span className="text-zinc-400">—</span>
       ),
   },
   {
     id: 'actions',
-    header: () => <div>Дії</div>,
-    cell: observer(({ row }) => (
-      <RowMenu title={`Дії: ${row.original.title}`}>
-        <MenuItem
-          icon={<EditIcon />}
-          onSelect={() =>
-            newsPageState.manageNews.modal.open({
-              news: row.original.data,
-              mode: 'manage',
-            })
-          }>
-          Редагувати
-        </MenuItem>
-        <MenuItem
-          icon={<BellIcon />}
-          onSelect={() =>
-            newsPageState.manageNews.modal.open({
-              news: row.original.data,
-              mode: 'announce',
-            })
-          }>
-          Надіслати сповіщення
-        </MenuItem>
-        <MenuItem
-          icon={<TrashIcon />}
-          danger
-          onSelect={() =>
-            newsPageState.manageNews.modal.open({
-              news: row.original.data,
-              mode: 'delete',
-            })
-          }>
-          Видалити
-        </MenuItem>
-      </RowMenu>
-    )),
+    meta: { width: '5.375rem' },
+    cell: ({ row }) => {
+      const news = row.original.data;
+      const { modal } = newsPageState.manageNews;
+
+      return (
+        <>
+          <EditButton name={news.title} onClick={() => modal.open({ news, mode: 'manage' })} />
+          <RowMenu title={`Дії: ${news.title}`}>
+            <MenuItem icon={<BellIcon />} onSelect={() => modal.open({ news, mode: 'announce' })}>
+              Надіслати сповіщення
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={<Trash2Icon />} danger onSelect={() => modal.open({ news, mode: 'delete' })}>
+              Видалити
+            </MenuItem>
+          </RowMenu>
+        </>
+      );
+    },
   },
 ];

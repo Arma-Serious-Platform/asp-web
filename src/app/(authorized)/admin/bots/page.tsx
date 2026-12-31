@@ -1,16 +1,14 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { observer } from 'mobx-react-lite';
 
-import { AdminSidebar } from '@/app/(authorized)/admin/ui/admin-sidebar';
+import { AddButton, AdminLayout } from '@/app/(authorized)/admin/ui/admin-layout';
 import { useAdminRouteGuard } from '@/app/(authorized)/admin/state/use-tech-admin-routes-guard';
 import { session } from '@/entities/session/session.state';
-import { Layout } from '@/widgets/layout';
 import { DataTable } from '@/shared/ui/organisms/data-table';
-import { Button } from '@/shared/ui/atoms/button';
 import { botsPageState } from './state/bots-page.state';
-import { columns } from './data';
+import { getColumns } from './data';
 import { ManageBotsModal } from './ui/manage';
 
 const AdminBotsPage = observer(() => {
@@ -22,37 +20,27 @@ const AdminBotsPage = observer(() => {
 
   const refresh = () => void botsPageState.load();
 
-  return (
-    <Layout className="container mx-auto mt-10 flex h-full w-full">
-      <div className="paper flex w-full flex-col bg-card p-4">
-        <ManageBotsModal
-          state={botsPageState.manage}
-          onCreateSuccess={refresh}
-          onUpdateSuccess={refresh}
-          onDeleteSuccess={refresh}
-          onSendSuccess={refresh}
-        />
-        <AdminSidebar className="mb-4" />
-        <div className="mb-2 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Боти-месенджери</h1>
-          {session.canManageBotNotifications && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => botsPageState.manage.modal.open({ mode: 'manage' })}>
-              Додати бота
-            </Button>
-          )}
-        </div>
+  const { bots, loader, manage } = botsPageState;
+  const canManage = session.canManageBotNotifications;
+  const canSend = session.canSendManualBotNotifications;
 
-        <DataTable
-          columns={columns}
-          data={botsPageState.bots}
-          total={botsPageState.bots.length}
-          isLoading={botsPageState.loader.isLoading}
-        />
-      </div>
-    </Layout>
+  const columns = useMemo(() => getColumns({ canManage, canSend }), [canManage, canSend]);
+
+  return (
+    <AdminLayout
+      title="Боти-месенджери"
+      total={bots.length}
+      action={canManage && <AddButton onClick={() => manage.modal.open({ mode: 'manage' })}>Додати бота</AddButton>}>
+      <ManageBotsModal
+        state={botsPageState.manage}
+        onCreateSuccess={refresh}
+        onUpdateSuccess={refresh}
+        onDeleteSuccess={refresh}
+        onSendSuccess={refresh}
+      />
+
+      <DataTable label="Боти-месенджери" columns={columns} data={bots} isLoading={loader.isLoading} />
+    </AdminLayout>
   );
 });
 

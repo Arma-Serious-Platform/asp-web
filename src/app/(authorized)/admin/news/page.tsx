@@ -1,9 +1,8 @@
 'use client';
 
-import { AdminSidebar } from '@/app/(authorized)/admin/ui/admin-sidebar';
+import { AddButton, AdminLayout } from '@/app/(authorized)/admin/ui/admin-layout';
 import { useAdminRouteGuard } from '@/app/(authorized)/admin/state/use-tech-admin-routes-guard';
 import { session } from '@/entities/session/session.state';
-import { Layout } from '@/widgets/layout';
 import { observer } from 'mobx-react-lite';
 import { useEffect, useMemo } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
@@ -11,7 +10,6 @@ import { parseAsString, useQueryStates } from 'nuqs';
 import { newsPageState } from './state/news-page.state';
 import { DataTable } from '@/shared/ui/organisms/data-table';
 import { columns } from './data';
-import { Button } from '@/shared/ui/atoms/button';
 import { ManageNewsModal } from './ui/manage';
 import { NewsFilters, NewsFiltersState } from './ui/news-filters';
 import { FindNewsDto, NewsType } from '@/shared/sdk/news/news.schemas';
@@ -47,8 +45,7 @@ const AdminNewsPage = observer(() => {
   });
 
   const isFilterApplied = useMemo(
-    () =>
-      Boolean(params.authorId || params.type || params.dateFrom || params.dateTo || params.published),
+    () => Boolean(params.authorId || params.type || params.dateFrom || params.dateTo || params.published),
     [params],
   );
 
@@ -62,41 +59,39 @@ const AdminNewsPage = observer(() => {
 
   const refresh = () => void newsPageState.pagination.init(toNewsListQuery(params));
 
+  const reset = () => void setParams(emptyFilters);
+
+  const { manageNews, pagination } = newsPageState;
+
   return (
-    <Layout className="container mx-auto mt-10 flex h-full w-full">
-      <div className="paper flex w-full flex-col bg-card p-4">
-        <ManageNewsModal
-          state={newsPageState.manageNews}
-          onCreateSuccess={refresh}
-          onUpdateSuccess={refresh}
-          onDeleteSuccess={refresh}
-        />
-        <AdminSidebar className="mb-4" />
-        <div className="mb-2 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Новини</h1>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => newsPageState.manageNews.modal.open({ mode: 'manage' })}>
-            Додати новину
-          </Button>
-        </div>
+    <AdminLayout
+      title="Новини"
+      total={pagination.total}
+      action={<AddButton onClick={() => manageNews.modal.open({ mode: 'manage' })}>Додати новину</AddButton>}>
+      <ManageNewsModal
+        state={newsPageState.manageNews}
+        onCreateSuccess={refresh}
+        onUpdateSuccess={refresh}
+        onDeleteSuccess={refresh}
+      />
 
-        <NewsFilters
-          filters={params}
-          setFilters={patch => void setParams(patch)}
-          onReset={() => void setParams(emptyFilters)}
-          isFilterApplied={isFilterApplied}
-        />
+      <NewsFilters
+        filters={params}
+        setFilters={patch => void setParams(patch)}
+        onReset={reset}
+        isFilterApplied={isFilterApplied}
+      />
 
-        <DataTable
-          columns={columns}
-          data={newsPageState.pagination.data}
-          total={newsPageState.pagination.total}
-          isLoading={newsPageState.pagination.loader.isLoading}
-        />
-      </div>
-    </Layout>
+      <DataTable
+        label="Новини"
+        columns={columns}
+        data={pagination.data}
+        total={pagination.total}
+        isLoading={pagination.loader.isLoading}
+        onLoadMore={() => void pagination.loadMore()}
+        onReset={isFilterApplied ? reset : undefined}
+      />
+    </AdminLayout>
   );
 });
 

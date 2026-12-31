@@ -5,11 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { session } from '@/entities/session/session.state';
 import { getClientDomain } from '@/entities/sso/client-domain';
-import { Button } from '@/shared/ui/atoms/button';
 import { Input } from '@/shared/ui/atoms/input';
 import { DataTable } from '@/shared/ui/organisms/data-table';
-import { Layout } from '@/widgets/layout';
-import { AdminSidebar } from '@/app/(authorized)/admin/ui/admin-sidebar';
+import { AddButton, AdminLayout } from '@/app/(authorized)/admin/ui/admin-layout';
 import { useAdminRouteGuard } from '@/app/(authorized)/admin/state/use-tech-admin-routes-guard';
 import { appsPageState } from './state/apps-page.state';
 import { ManageAppModals } from './ui/manage';
@@ -36,36 +34,34 @@ const AdminAppsPage = observer(() => {
   }, [search, appsPageState.apps]);
 
   return (
-    <Layout className="container mx-auto mt-10 flex h-full w-full">
-      <div className="flex w-full flex-col bg-card p-4 paper">
-        <ManageAppModals state={appsPageState.manage} onChange={() => void appsPageState.load()} />
-        <AdminSidebar className="mb-4" />
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold">Додатки</h1>
-            <p className="text-sm text-zinc-400">Сайти, які пропонують «Увійти через VTG»</p>
-          </div>
-          <Button size="sm" variant="secondary" onClick={() => appsPageState.manage.modal.open({ mode: 'manage' })}>
-            Додати додаток
-          </Button>
-        </div>
+    <AdminLayout
+      title="Додатки"
+      description="Сайти, які пропонують «Увійти через VTG»"
+      total={filtered.length}
+      action={
+        <AddButton onClick={() => appsPageState.manage.modal.open({ mode: 'manage' })}>Додати додаток</AddButton>
+      }>
+      <ManageAppModals state={appsPageState.manage} onChange={() => void appsPageState.load()} />
 
+      <div className="mb-3 sm:max-w-110">
         <Input
           searchIcon
-          placeholder="Пошук за назвою, доменом або client ID..."
-          className="mb-4 max-w-md"
+          closeIcon
+          aria-label="Пошук за назвою, доменом або client ID"
+          placeholder="Пошук за назвою, доменом або client ID"
           value={search}
           onChange={event => setSearch(event.target.value)}
         />
-
-        <DataTable
-          columns={columns}
-          data={filtered}
-          total={filtered.length}
-          isLoading={appsPageState.loader.isLoading}
-        />
       </div>
-    </Layout>
+
+      <DataTable
+        label="Додатки"
+        columns={columns}
+        data={filtered}
+        isLoading={appsPageState.loader.isLoading}
+        onReset={search ? () => setSearch('') : undefined}
+      />
+    </AdminLayout>
   );
 });
 
