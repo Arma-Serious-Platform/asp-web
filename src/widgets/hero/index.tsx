@@ -44,7 +44,7 @@ export const Hero: FC<{ className?: string }> = ({ className }) => (
         fetchPriority="high"
         alt=""
       />
-      <h1 className="mt-1.5 text-[length:clamp(32px,min(10.6vw,7svh),60px)] leading-[0.94] font-extrabold tracking-[0.03em] text-balance uppercase indent-[0.03em] md:mt-2.5 md:text-[length:clamp(34px,min(6.2vw,11svh),116px)] md:tracking-[0.045em] md:indent-[0.045em]">
+      <h1 className="mt-1.5 text-[clamp(32px,min(10.6vw,7svh),60px)] leading-[0.94] font-extrabold tracking-[0.03em] text-balance uppercase indent-[0.03em] md:mt-2.5 md:text-[clamp(34px,min(3.2vw,11svh),116px)] md:tracking-[0.045em] md:indent-[0.045em]">
         Virtual Tactical Games
       </h1>
       <p className="mt-[clamp(6px,1.4svh,16px)] text-[length:clamp(20px,min(2.1vw,3.4svh),36px)] leading-tight text-zinc-200">
