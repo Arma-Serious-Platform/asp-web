@@ -8,6 +8,14 @@ import { authApi, usersApi } from '@/shared/sdk';
 import { AxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { runInAction } from 'mobx';
+import { enableStaticRendering } from 'mobx-react-lite';
+import { createContext, use } from 'react';
+
+const isServer = typeof window === 'undefined';
+
+// The server renders each page once and never updates it. Without this, computed values of shared states
+// (e.g. `profilePageState.user`) stay cached between requests and return the player of an earlier one.
+enableStaticRendering(isServer);
 
 export class SessionState {
   constructor() {
@@ -231,4 +239,29 @@ export class SessionState {
   };
 }
 
-export const session = new SessionState();
+/** The session of the request being rendered. Provided by `SessionProvider`, needed only on the server. */
+export const RequestSessionContext = createContext<SessionState | null>(null);
+
+/**
+ * One server process renders pages for many players at once, so on the server `session` holds no data itself:
+ * every read goes to the session of the current request. It works only while a component renders and throws otherwise.
+ */
+const createServerSession = () =>
+  new Proxy(Object.freeze({}) as SessionState, {
+    get(_, key) {
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- `use` may be called conditionally, unlike other hooks
+      const requestSession = use(RequestSessionContext);
+
+      if (!requestSession) {
+        throw new Error('session is used outside of SessionProvider');
+      }
+
+      return Reflect.get(requestSession, key);
+    },
+  });
+
+/** The browser has a single player, so there it is one shared instance. */
+export const session = isServer ? createServerSession() : new SessionState();
+
+/** The instance `SessionProvider` fills: a new one for every request on the server, the shared one in the browser. */
+export const createRequestSession = () => (isServer ? new SessionState() : session);

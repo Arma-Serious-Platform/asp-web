@@ -4,15 +4,15 @@ import type { User } from '@/shared/sdk/types';
 import { observer } from 'mobx-react-lite';
 import { useEffect, useRef } from 'react';
 
-import { session } from './session.state';
+import { createRequestSession, RequestSessionContext, session, type SessionState } from './session.state';
 
 export const SessionProvider = observer(
   ({ children, initialUser }: { children: React.ReactNode; initialUser: User | null }) => {
-    const isHydratedRef = useRef(false);
+    const requestSessionRef = useRef<SessionState | null>(null);
 
-    if (!isHydratedRef.current) {
-      session.hydrate(initialUser);
-      isHydratedRef.current = true;
+    if (!requestSessionRef.current) {
+      requestSessionRef.current = createRequestSession();
+      requestSessionRef.current.hydrate(initialUser);
     }
 
     useEffect(() => {
@@ -23,6 +23,6 @@ export const SessionProvider = observer(
       void session.boot();
     }, []);
 
-    return <>{children}</>;
+    return <RequestSessionContext value={requestSessionRef.current}>{children}</RequestSessionContext>;
   },
 );
