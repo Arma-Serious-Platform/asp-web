@@ -5,6 +5,7 @@ import type { JSX } from 'react';
 import { MissionCommentMessage } from '@/shared/sdk/types';
 import { YOUTUBE_EMBED_TYPE } from '@/features/chat/editor/youtube-node';
 import { IMAGE_EMBED_TYPE } from '@/features/chat/editor/image-node';
+import { TextWithLinks } from '@/shared/ui/moleculas/text-with-links';
 import { cn } from '@/shared/utils/cn';
 
 type SerializedNode = Record<string, unknown> & {
@@ -23,6 +24,8 @@ type SerializedNode = Record<string, unknown> & {
 
 type RenderOptions = {
   textOnly?: boolean;
+  /** Адреси, вставлені простим текстом, показувати посиланнями. */
+  linkify?: boolean;
 };
 
 /** Normalize message: parse JSON string, or return as-is */
@@ -110,7 +113,7 @@ function renderNode(node: SerializedNode, key: number | string, options: RenderO
             (numericFormat & 2) !== 0 || stringFormat.includes('italic') ? 'italic' : '',
             (numericFormat & 8) !== 0 || stringFormat.includes('underline') ? 'underline' : '',
           )}>
-          {value}
+          {options.linkify && !options.textOnly ? <TextWithLinks text={value} linkClassName="text-lime-400" /> : value}
         </span>
       );
     }
@@ -133,7 +136,9 @@ function renderNode(node: SerializedNode, key: number | string, options: RenderO
           target="_blank"
           rel="noopener noreferrer"
           className="text-lime-400 underline break-all">
-          {children.length ? children.map((child, i) => renderNode(child, i, options)) : safeUrl}
+          {children.length
+            ? children.map((child, i) => renderNode(child, i, { ...options, linkify: false }))
+            : safeUrl}
         </a>
       );
     }
@@ -227,10 +232,12 @@ export function getMessageText(message: MissionCommentMessage): string {
 export function MessageContent({
   message,
   textOnly = false,
+  linkify = false,
   className,
 }: {
   message: MissionCommentMessage;
   textOnly?: boolean;
+  linkify?: boolean;
   className?: string;
 }): JSX.Element {
   if (isLexicalState(message)) {
@@ -242,7 +249,7 @@ export function MessageContent({
           'wrap-break-word text-base text-zinc-300 whitespace-pre-wrap [&_p]:whitespace-pre-wrap',
           className,
         )}>
-        {children.map((node, i) => renderNode(node as SerializedNode, i, { textOnly }))}
+        {children.map((node, i) => renderNode(node as SerializedNode, i, { textOnly, linkify }))}
       </div>
     );
   }
