@@ -36,6 +36,9 @@ export class ConfirmSignUpState {
   };
 
   confirmSignUp = async (token: string) => {
+    // Посилання одноразове: другий запит поруч із першим повернув би «недійсне».
+    if (this.loader.isLoading) return;
+
     try {
       this.loader.start();
       this.errorMessage = null;

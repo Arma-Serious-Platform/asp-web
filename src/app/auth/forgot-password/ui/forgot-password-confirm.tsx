@@ -1,23 +1,25 @@
 'use client';
 
-import { Button } from '@/shared/ui/atoms/button';
-import { Input } from '@/shared/ui/atoms/input';
 import { zodResolver } from '@hookform/resolvers/zod';
-import classNames from 'classnames';
-import { FC, useEffect } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { forgotPasswordConfirmState, ForgotPasswordConfirmState } from '../state/forgot-password-confirm.state';
-import { z } from 'zod';
-import { passwordSchema } from '@/shared/lib/password-schema';
-import { toast } from 'react-hot-toast';
+import { TriangleAlertIcon } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useRouter } from 'next/navigation';
-import { ROUTES } from '@/shared/config/routes';
+import { FC, useEffect, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { toast } from 'react-hot-toast';
+import { z } from 'zod';
 
-type FormData = {
-  password: string;
-  confirmPassword: string;
-};
+import { ROUTES } from '@/shared/config/routes';
+import { passwordSchema } from '@/shared/lib/password-schema';
+
+import { registerField } from '../../lib/register-field';
+import { AuthNotice, getApiMessage, getFailureNotice } from '../../lib/request-error';
+import { AuthCard, AuthText, AuthTitle } from '../../ui/auth-card';
+import { AuthActions, AuthButtonLink, SubmitButton } from '../../ui/auth-controls';
+import { PasswordField } from '../../ui/auth-field';
+import { NoticeBox, ResultIcon } from '../../ui/auth-notice';
+import { PasswordRequirements } from '../../ui/password-requirements';
+import { forgotPasswordConfirmState, ForgotPasswordConfirmState } from '../state/forgot-password-confirm.state';
 
 const forgotPasswordConfirmSchema = z
   .object({
@@ -29,85 +31,81 @@ const forgotPasswordConfirmSchema = z
     path: ['confirmPassword'],
   });
 
-const ForgotPasswordConfirmForm: FC<{
-  className?: string;
-  token: string;
-  state?: ForgotPasswordConfirmState;
-}> = observer(({ className, token, state = forgotPasswordConfirmState }) => {
-  const router = useRouter();
+type NewPasswordValues = z.infer<typeof forgotPasswordConfirmSchema>;
 
-  const form = useForm<FormData>({
-    mode: 'onTouched',
-    defaultValues: {
-      password: '',
-      confirmPassword: '',
-    },
-    resolver: zodResolver(forgotPasswordConfirmSchema),
-  });
+const EXPIRED_LINK_MESSAGES = ['Token is invalid', 'Reset password token expired'];
 
-  const onSubmit = async ({ password }: FormData) => {
-    try {
-      await state.forgotPassword({
-        token,
-        newPassword: password,
-      });
+const ExpiredLink = () => (
+  <AuthCard>
+    <div role="alert">
+      <ResultIcon tone="warning">
+        <TriangleAlertIcon />
+      </ResultIcon>
+      <AuthTitle>Посилання вже не діє</AuthTitle>
+      <AuthText>Воно працює 10 хвилин і лише один раз. Замовте новий лист.</AuthText>
+      <AuthActions>
+        <AuthButtonLink href={ROUTES.auth.forgotPassword}>Надіслати новий лист</AuthButtonLink>
+        <AuthButtonLink isSecondary href={ROUTES.auth.login}>
+          До входу
+        </AuthButtonLink>
+      </AuthActions>
+    </div>
+  </AuthCard>
+);
 
-      router.push(ROUTES.auth.login);
-      toast.success('Пароль успішно змінено', { position: 'bottom-center' });
-    } catch {
-      form.setError('confirmPassword', {
-        message: 'Термін дії токену закінчився',
-      });
-    }
-  };
+export const ForgotPasswordConfirmForm: FC<{ token: string; state?: ForgotPasswordConfirmState }> = observer(
+  ({ token, state = forgotPasswordConfirmState }) => {
+    const router = useRouter();
+    const [notice, setNotice] = useState<AuthNotice | null>(null);
+    const form = useForm<NewPasswordValues>({
+      defaultValues: { password: '', confirmPassword: '' },
+      resolver: zodResolver(forgotPasswordConfirmSchema),
+    });
+    const { errors, isSubmitting } = form.formState;
+    const password = useWatch({ control: form.control, name: 'password' });
 
-  const { isSubmitting, isValid, isDirty } = form.formState;
+    useEffect(() => () => state.reset(), [state]);
 
-  useEffect(() => {
-    return () => {
-      state.reset();
+    const onSubmit = async ({ password }: NewPasswordValues) => {
+      setNotice(null);
+
+      try {
+        await state.forgotPassword({ token, newPassword: password });
+
+        router.push(ROUTES.auth.login);
+        toast.success('Пароль успішно змінено', { position: 'bottom-center' });
+      } catch (error) {
+        if (EXPIRED_LINK_MESSAGES.includes(getApiMessage(error) ?? '')) state.setExpired(true);
+        else setNotice(getFailureNotice(error, { title: 'Не вдалося змінити пароль', wait: '15 хвилин' }));
+      }
     };
-  }, [state]);
 
-  return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className={classNames('max-w-lg flex flex-col paper p-4', className)}>
-      <h2 className="text-2xl font-bold mb-4 text-center">Зміна паролю</h2>
+    if (state.isExpired) return <ExpiredLink />;
 
-      <div className="flex flex-col gap-4 min-w-96">
-        <Controller
-          control={form.control}
-          name="password"
-          render={({ field }) => (
-            <Input
-              {...field}
-              className="w-full"
-              label="Пароль"
-              type="password"
-              error={form.formState.errors.password?.message}
-            />
-          )}
-        />
+    return (
+      <AuthCard>
+        <AuthTitle>Новий пароль</AuthTitle>
+        <AuthText>Після зміни увійдіть з новим паролем.</AuthText>
+        {notice && <NoticeBox {...notice} className="mt-4" />}
 
-        <Controller
-          control={form.control}
-          name="confirmPassword"
-          render={({ field }) => (
-            <Input
-              {...field}
-              className="w-full"
-              label="Повторіть пароль"
-              type="password"
-              error={form.formState.errors.confirmPassword?.message}
-            />
-          )}
-        />
-      </div>
-
-      <Button type="submit" className="mt-4" disabled={isSubmitting || !isValid || !isDirty}>
-        Змінити пароль
-      </Button>
-    </form>
-  );
-});
-
-export { ForgotPasswordConfirmForm };
+        <form noValidate className="mt-4.5 grid gap-3.5" onSubmit={form.handleSubmit(onSubmit)}>
+          <PasswordField
+            autoFocus
+            label="Новий пароль"
+            autoComplete="new-password"
+            error={errors.password?.message}
+            {...registerField(form, 'password', 'confirmPassword')}
+          />
+          <PasswordRequirements password={password} />
+          <PasswordField
+            label="Повторіть пароль"
+            autoComplete="new-password"
+            error={errors.confirmPassword?.message}
+            {...registerField(form, 'confirmPassword')}
+          />
+          <SubmitButton isLoading={isSubmitting}>Змінити пароль</SubmitButton>
+        </form>
+      </AuthCard>
+    );
+  },
+);

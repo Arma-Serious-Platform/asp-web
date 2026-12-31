@@ -1,34 +1,10 @@
-'use client';
-
-import { ForgotPasswordConfirmForm } from './ui/forgot-password-confirm';
+import { getSearchToken, TokenPageProps } from '../lib/search-token';
+import { AuthPage } from '../ui/auth-card';
 import { ForgotPasswordForm } from './ui/forgot-password';
-import { Layout } from '@/widgets/layout';
-import { observer } from 'mobx-react-lite';
-import { useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { ForgotPasswordConfirmForm } from './ui/forgot-password-confirm';
 
-function ForgotPasswordContent() {
-  // ?token=a95a17bf308ef0524a65cf8c8dbcf5b2e6f9f24d96acd6b77906abf47557a250
-  const searchParams = useSearchParams();
-  const token = searchParams.get('token');
+export default async function ForgotPasswordPage({ searchParams }: TokenPageProps) {
+  const token = await getSearchToken(searchParams);
 
-  return (
-    <>
-      {token ? (
-        <ForgotPasswordConfirmForm token={token} className="w-full" />
-      ) : (
-        <ForgotPasswordForm className="w-full" />
-      )}
-    </>
-  );
+  return <AuthPage>{token ? <ForgotPasswordConfirmForm token={token} /> : <ForgotPasswordForm />}</AuthPage>;
 }
-
-export default observer(function ForgotPasswordPage() {
-  return (
-    <Layout className="h-full flex justify-center items-center flex-1">
-      <Suspense fallback={<ForgotPasswordForm className="w-full" />}>
-        <ForgotPasswordContent />
-      </Suspense>
-    </Layout>
-  );
-});
