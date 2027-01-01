@@ -1,8 +1,22 @@
 'use client';
 
+import { FC, useEffect, useMemo, useRef, useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { isAxiosError } from 'axios';
+import { observer } from 'mobx-react-lite';
+import { Controller, useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
+import { z } from 'zod';
+
+import { MissionModel } from '@/entities/mission/mission.model';
+import { MessageEditor } from '@/features/chat/editor';
+import { scrollToFirstError } from '@/shared/lib/scroll-to-error';
+import { Mission, MissionGameSide, MissionType, MissionVersion } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
+import { Field, Optional } from '@/shared/ui/atoms/field';
 import { Input, NumericInput } from '@/shared/ui/atoms/input';
-import { Select } from '@/shared/ui/atoms/select';
+import { SubmitButton } from '@/shared/ui/atoms/submit-button';
+import { DialogLead, DialogNote } from '@/shared/ui/organisms/confirm-dialog';
 import {
   Drawer,
   DrawerBody,
@@ -11,66 +25,47 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/shared/ui/organisms/drawer';
-import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { isAxiosError } from 'axios';
-import { z } from 'zod';
-import { useEffect, useMemo, useRef, useState, FC } from 'react';
-import { LoaderIcon, UploadIcon, TrashIcon } from 'lucide-react';
-import { observer } from 'mobx-react-lite';
-import { MissionGameSide, MissionType, MissionVersion } from '@/shared/sdk/types';
+import { cn } from '@/shared/utils/cn';
+import {
+  isValidUploadFileSize,
+  MAX_UPLOAD_FILE_SIZE_MB,
+  resolveUploadFileFromInput,
+  uploadFileSizeLimitMessage,
+} from '@/shared/utils/file';
 import {
   CreateUpdateMissionVersionState,
   VersionFormData,
   WeaponryFormItem,
 } from '../state/create-update-version.state';
-import { WeaponryFieldList } from './weaponry-field-list';
-import { MessageEditor } from '@/features/chat/editor';
-import {
-  isValidUploadFileSize,
-  notifyOversizedUploadFiles,
-  rejectOversizedUploadFiles,
-  resolveUploadFileFromInput,
-  uploadFileSizeLimitMessage,
-} from '@/shared/utils/file';
-import { MissionModel } from '@/entities/mission/mission.model';
-import { IMAGE_FILE_ACCEPT } from '@/shared/utils/attachment-file-types';
-import toast from 'react-hot-toast';
-
-const sideTypeOptions = [
-  { label: 'BLUE', value: MissionGameSide.BLUE },
-  { label: 'RED', value: MissionGameSide.RED },
-  { label: 'GREEN', value: MissionGameSide.GREEN },
-];
-
-const factionLabel = (name: string | undefined | null, fallback: string) => name?.trim() || fallback;
-
-const filterSideTypeOptions = (current: string | null | undefined, ...excluded: Array<string | null | undefined>) =>
-  sideTypeOptions.filter(option => option.value === current || !excluded.includes(option.value));
+import { SIDE_FIELDS, SIDE_TYPES, VersionSide, VersionSideFields } from './version-side-fields';
 
 const fileSizeSchema = z.custom<File>(file => file instanceof File && isValidUploadFileSize(file), {
   message: uploadFileSizeLimitMessage,
 });
 
-const weaponryItemSchema = z.object({
-  name: z.string().min(1, "Обов'язково"),
-  description: z.string().optional().default(''),
-  count: z.number().min(1, "Обов'язково"),
-  type: z.string().min(1),
-});
+const weaponrySchema = z
+  .array(
+    z.object({
+      name: z.string().trim().min(1, 'Вкажіть назву озброєння'),
+      description: z.string().optional().default(''),
+      count: z.number().min(1, 'Вкажіть кількість'),
+      type: z.string().min(1),
+    }),
+  )
+  .default([]);
 
-const createVersionSchema = (missionId: string) =>
+const createVersionSchema = (isNew: boolean) =>
   z
     .object({
-      version: z.string().min(1, "Обов'язково"),
-      missionId: z.string().min(1, "Обов'язково").default(missionId),
-      attackSideType: z.string().min(1, "Обов'язково"),
-      defenseSideType: z.string().min(1, "Обов'язково"),
-      attackSideSlots: z.number().min(1, "Обов'язково"),
-      defenseSideSlots: z.number().min(1, "Обов'язково"),
+      version: z.string().trim().min(1, 'Вкажіть версію'),
+      missionId: z.string().min(1),
+      attackSideType: z.string().min(1, 'Оберіть колір'),
+      defenseSideType: z.string().min(1, 'Оберіть колір'),
+      attackSideSlots: z.number().min(1, 'Вкажіть слоти'),
+      defenseSideSlots: z.number().min(1, 'Вкажіть слоти'),
       minSlotsToPlay: z.number().min(1, 'Мінімум 1').nullable().optional(),
-      attackSideName: z.string().min(1, "Обов'язково"),
-      defenseSideName: z.string().min(1, "Обов'язково"),
+      attackSideName: z.string().trim().min(1, 'Вкажіть назву'),
+      defenseSideName: z.string().trim().min(1, 'Вкажіть назву'),
       enableFriendlySide: z.boolean().default(false),
       friendlySideType: z.string().nullable().optional(),
       friendlyTo: z.string().nullable().optional(),
@@ -78,55 +73,42 @@ const createVersionSchema = (missionId: string) =>
       friendlySideSlots: z.number().nullable().optional(),
       friendlyScreenshots: z.array(fileSizeSchema).default([]),
       removeFriendlyScreenshotIds: z.array(z.string()).default([]),
-      friendlyWeaponry: z.array(weaponryItemSchema).default([]),
+      friendlyWeaponry: weaponrySchema,
       file: z
         .custom<File | null>(value => !value || (value instanceof File && isValidUploadFileSize(value)), {
           message: uploadFileSizeLimitMessage,
         })
         .nullable()
-        .optional(),
+        .refine(value => !isNew || Boolean(value), { message: 'Додайте файл місії' }),
       attackScreenshots: z.array(fileSizeSchema).default([]),
       defenseScreenshots: z.array(fileSizeSchema).default([]),
       removeAttackScreenshotIds: z.array(z.string()).default([]),
       removeDefenseScreenshotIds: z.array(z.string()).default([]),
-      attackWeaponry: z.array(weaponryItemSchema).default([]),
-      defenseWeaponry: z.array(weaponryItemSchema).default([]),
+      attackWeaponry: weaponrySchema,
+      defenseWeaponry: weaponrySchema,
       inGameTime: z.string().default(''),
       weather: z.string().default(''),
       changelog: z.any().nullable().default(null),
     })
     .superRefine((data, ctx) => {
-      if (data.attackSideType && data.defenseSideType && data.attackSideType === data.defenseSideType) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Фракції не можуть мати однаковий тип',
-          path: ['defenseSideType'],
-        });
+      const addIssue = (path: keyof VersionFormData, message: string) =>
+        ctx.addIssue({ code: 'custom', message, path: [path] });
+
+      if (data.attackSideType && data.attackSideType === data.defenseSideType) {
+        addIssue('defenseSideType', 'Сторони не можуть мати однаковий колір');
       }
 
       if (!data.enableFriendlySide) return;
 
-      if (!data.friendlySideName?.trim()) {
-        ctx.addIssue({ code: 'custom', message: "Обов'язково", path: ['friendlySideName'] });
-      }
-      if (data.friendlySideSlots == null || data.friendlySideSlots < 1) {
-        ctx.addIssue({ code: 'custom', message: "Обов'язково", path: ['friendlySideSlots'] });
-      }
-      if (
-        data.friendlySideType &&
-        (data.friendlySideType === data.attackSideType || data.friendlySideType === data.defenseSideType)
-      ) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Фракції не можуть мати однаковий тип',
-          path: ['friendlySideType'],
-        });
+      if (!data.friendlySideName?.trim()) addIssue('friendlySideName', 'Вкажіть назву');
+      if (!data.friendlySideSlots) addIssue('friendlySideSlots', 'Вкажіть слоти');
+      if (!data.friendlyTo) addIssue('friendlyTo', 'Оберіть сторону');
+      if (!data.friendlySideType) {
+        addIssue('friendlySideType', 'Оберіть колір');
+      } else if ([data.attackSideType, data.defenseSideType].includes(data.friendlySideType)) {
+        addIssue('friendlySideType', 'Сторони не можуть мати однаковий колір');
       }
     });
-
-const incrementVersion = (version: string, totalVersions: number): string => {
-  return `v${totalVersions + 1}.0`;
-};
 
 const downloadFileFromUrl = async (url: string, fileName: string) => {
   const response = await fetch(url);
@@ -164,26 +146,130 @@ const getTimeInputValue = (value?: string | null) => {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 };
 
-const LocalScreenshotPreview: FC<{ file: File }> = ({ file }) => {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+const EMPTY_VERSION: VersionFormData = {
+  version: 'v1.0',
+  missionId: '',
+  attackSideType: '',
+  defenseSideType: '',
+  attackSideSlots: 0,
+  defenseSideSlots: 0,
+  minSlotsToPlay: null,
+  attackSideName: '',
+  defenseSideName: '',
+  enableFriendlySide: false,
+  friendlySideType: null,
+  friendlyTo: null,
+  friendlySideName: '',
+  friendlySideSlots: null,
+  file: null,
+  attackScreenshots: [],
+  defenseScreenshots: [],
+  friendlyScreenshots: [],
+  removeAttackScreenshotIds: [],
+  removeDefenseScreenshotIds: [],
+  removeFriendlyScreenshotIds: [],
+  attackWeaponry: [],
+  defenseWeaponry: [],
+  friendlyWeaponry: [],
+  inGameTime: '',
+  weather: '',
+  changelog: null,
+};
 
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => {
-      URL.revokeObjectURL(url);
-      setPreviewUrl(null);
-    };
-  }, [file]);
+/** Дані версії, які форма показує під час редагування або переносить у нову версію. */
+const mapVersionToForm = (version: MissionVersion, missionId: string): VersionFormData => ({
+  ...EMPTY_VERSION,
+  version: version.version,
+  missionId,
+  attackSideType: version.attackSideType,
+  defenseSideType: version.defenseSideType,
+  attackSideSlots: version.attackSideSlots,
+  defenseSideSlots: version.defenseSideSlots,
+  minSlotsToPlay: version.minSlotsToPlay ?? null,
+  attackSideName: version.attackSideName,
+  defenseSideName: version.defenseSideName,
+  enableFriendlySide: Boolean(version.friendlySideType),
+  friendlySideType: version.friendlySideType ?? MissionGameSide.GREEN,
+  friendlyTo: version.friendlyTo ?? version.attackSideType,
+  friendlySideName: version.friendlySideName ?? '',
+  friendlySideSlots: version.friendlySideSlots ?? null,
+  attackWeaponry: mapWeaponryByType(version, version.attackSideType),
+  defenseWeaponry: mapWeaponryByType(version, version.defenseSideType),
+  friendlyWeaponry: version.friendlySideType ? mapWeaponryByType(version, version.friendlySideType) : [],
+  inGameTime: getTimeInputValue(version.inGameTime),
+  weather: version.weather ?? '',
+  changelog: version.changelog ?? null,
+});
 
-  if (!previewUrl) {
-    return <div className="h-8 w-8 shrink-0 rounded border border-white/10 bg-zinc-800" aria-hidden />;
-  }
+const getInitialValues = (mission: Mission | undefined, editingVersion?: MissionVersion): VersionFormData => {
+  if (!mission) return EMPTY_VERSION;
+  if (editingVersion) return mapVersionToForm(editingVersion, mission.id);
+  if (!mission.missionVersions?.length) return { ...EMPTY_VERSION, missionId: mission.id };
+
+  return {
+    ...mapVersionToForm(getLatestMissionVersion(mission.missionVersions), mission.id),
+    version: `v${mission.missionVersions.length + 1}.0`,
+    changelog: null,
+  };
+};
+
+type VersionFileFieldProps = {
+  value: File | null;
+  onChange: (file: File | null) => void;
+  /** Назва файлу редагованої версії. */
+  currentFileName?: string;
+  error?: string;
+};
+
+const VersionFileField: FC<VersionFileFieldProps> = ({ value, onChange, currentFileName, error }) => {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const isEditing = currentFileName !== undefined;
+
+  const hint = !isEditing
+    ? `.pbo або .p3d, до ${MAX_UPLOAD_FILE_SIZE_MB} МБ`
+    : value
+      ? 'Після збереження версія знову чекатиме перевірки.'
+      : 'Поточний файл. Якщо замінити його, версія знову чекатиме перевірки.';
 
   return (
-    <img src={previewUrl} alt={file.name} className="h-8 w-8 rounded object-cover border border-white/10 shrink-0" />
+    <Field error={error}>
+      <span className="mb-1 block text-[0.9375rem] leading-tight font-semibold">Файл місії</span>
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl bg-white/8 px-4 py-3',
+          error && 'ring-[1.5px] ring-red-400 ring-inset',
+        )}>
+        <div className="min-w-0 grow basis-full sm:basis-0">
+          <strong className="block text-lg leading-snug font-semibold wrap-anywhere">
+            {value?.name || currentFileName || 'Файл не обрано'}
+          </strong>
+          <span className="block text-[0.9375rem] leading-snug text-zinc-300">{hint}</span>
+        </div>
+        <Button
+          type="button"
+          size="md"
+          variant={value || isEditing ? 'soft' : 'default'}
+          className="grow sm:h-11 sm:grow-0"
+          onClick={() => fileRef.current?.click()}>
+          {value || isEditing ? 'Замінити' : 'Обрати файл'}
+        </Button>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        hidden
+        accept=".pbo,.p3d"
+        onChange={event => {
+          const file = resolveUploadFileFromInput(event.target.files?.[0], event.currentTarget);
+          // Скасоване вікно вибору не прибирає вже обраний файл.
+          if (file) onChange(file);
+        }}
+      />
+    </Field>
   );
 };
+
+const NO_PHOTOS = { attack: 0, defense: 0, friendly: 0 };
 
 const CreateUpdateMissionVersionModal: FC<{
   state: CreateUpdateMissionVersionState;
@@ -191,908 +277,296 @@ const CreateUpdateMissionVersionModal: FC<{
   onSuccess?: () => void;
 }> = observer(({ state: stateProp, model, onSuccess }) => {
   const state = stateProp ?? model!;
-  const fileRef = useRef<HTMLInputElement>(null);
-  const attackScreenshotsRef = useRef<HTMLInputElement>(null);
-  const defenseScreenshotsRef = useRef<HTMLInputElement>(null);
-  const friendlyScreenshotsRef = useRef<HTMLInputElement>(null);
-  const payload = state.visibility?.payload;
+  const formRef = useRef<HTMLFormElement>(null);
+  const [copyingPhotos, setCopyingPhotos] = useState(NO_PHOTOS);
+
+  const { isOpen, payload } = state.visibility;
   const missionId = payload?.missionId;
   const mission = payload?.mission;
   const editingVersion = payload?.version;
-  const resolvedEditingScreenshots = editingVersion ? MissionModel.resolveUniformScreenshots(editingVersion) : null;
+  const savedPhotos = editingVersion ? MissionModel.resolveUniformScreenshots(editingVersion) : null;
   const sideLabels = MissionModel.getMissionSideRoleLabels(mission?.missionObjective);
+  const hasPreviousVersion = !editingVersion && Boolean(mission?.missionVersions?.length);
+  const editorKey = `mission-version-changelog-${editingVersion?.id ?? 'new'}-${editingVersion?.updatedAt ?? ''}-${isOpen}`;
 
-  const versionForm = useForm<VersionFormData>({
-    mode: 'onChange',
-    resolver: zodResolver(createVersionSchema(missionId || '')) as any,
-    defaultValues: {
-      version: '',
-      missionId: missionId || '',
-      attackSideType: '',
-      defenseSideType: '',
-      attackSideSlots: 0,
-      defenseSideSlots: 0,
-      minSlotsToPlay: null,
-      attackSideName: '',
-      defenseSideName: '',
-      enableFriendlySide: false,
-      friendlySideType: null,
-      friendlyTo: null,
-      friendlySideName: '',
-      friendlySideSlots: null,
-      file: null,
-      attackScreenshots: [],
-      defenseScreenshots: [],
-      friendlyScreenshots: [],
-      removeAttackScreenshotIds: [],
-      removeDefenseScreenshotIds: [],
-      removeFriendlyScreenshotIds: [],
-      attackWeaponry: [],
-      defenseWeaponry: [],
-      friendlyWeaponry: [],
-      inGameTime: '',
-      weather: '',
-      changelog: null,
-    },
+  const initialValues = useMemo(() => getInitialValues(mission, editingVersion), [mission, editingVersion]);
+  const schema = useMemo(() => createVersionSchema(!editingVersion), [editingVersion]);
+
+  const form = useForm<VersionFormData>({
+    mode: 'onSubmit',
+    resolver: zodResolver(schema) as any,
+    defaultValues: EMPTY_VERSION,
   });
+  const { errors, isDirty } = form.formState;
 
-  // Watch side types to reset weaponry when they change
-  const attackSideType = versionForm.watch('attackSideType');
-  const defenseSideType = versionForm.watch('defenseSideType');
-  const friendlySideType = versionForm.watch('friendlySideType');
-  const attackSideName = versionForm.watch('attackSideName');
-  const defenseSideName = versionForm.watch('defenseSideName');
-  const friendlySideName = versionForm.watch('friendlySideName');
-  const enableFriendlySide = versionForm.watch('enableFriendlySide');
-  const prevAttackSideType = useRef(attackSideType);
-  const prevDefenseSideType = useRef(defenseSideType);
-  const prevFriendlySideType = useRef(friendlySideType);
-
-  const attackFactionLabel = factionLabel(attackSideName, sideLabels.attackTitle);
-  const defenseFactionLabel = factionLabel(defenseSideName, sideLabels.defenseTitle);
-  const friendlyFactionLabel = factionLabel(friendlySideName, 'Союзна фракція');
-
-  const attackSideTypeSelectOptions = useMemo(
-    () => filterSideTypeOptions(attackSideType, defenseSideType, enableFriendlySide ? friendlySideType : null),
-    [attackSideType, defenseSideType, enableFriendlySide, friendlySideType],
-  );
-  const defenseSideTypeSelectOptions = useMemo(
-    () => filterSideTypeOptions(defenseSideType, attackSideType, enableFriendlySide ? friendlySideType : null),
-    [attackSideType, defenseSideType, enableFriendlySide, friendlySideType],
-  );
-  const friendlySideTypeSelectOptions = useMemo(
-    () => filterSideTypeOptions(friendlySideType, attackSideType, defenseSideType),
-    [friendlySideType, attackSideType, defenseSideType],
-  );
+  const attackSideType = form.watch('attackSideType');
+  const defenseSideType = form.watch('defenseSideType');
+  const friendlySideType = form.watch('friendlySideType');
+  const attackSideName = form.watch('attackSideName');
+  const defenseSideName = form.watch('defenseSideName');
+  const enableFriendlySide = form.watch('enableFriendlySide');
 
   useEffect(() => {
-    // Reset weaponry arrays when side types change (but not on initial load)
-    if (prevAttackSideType.current !== attackSideType && prevAttackSideType.current !== undefined) {
-      versionForm.setValue('attackWeaponry', []);
-    }
-    if (prevDefenseSideType.current !== defenseSideType && prevDefenseSideType.current !== undefined) {
-      versionForm.setValue('defenseWeaponry', []);
-    }
-    if (prevFriendlySideType.current !== friendlySideType && prevFriendlySideType.current !== undefined) {
-      versionForm.setValue('friendlyWeaponry', []);
-    }
+    if (!isOpen || !mission) return;
 
-    prevAttackSideType.current = attackSideType;
-    prevDefenseSideType.current = defenseSideType;
-    prevFriendlySideType.current = friendlySideType;
-  }, [attackSideType, defenseSideType, friendlySideType]);
+    form.reset(initialValues);
 
-  // Autofill version form when dialog opens
-  useEffect(() => {
-    if (!state.visibility.isOpen || !missionId || !mission) return;
+    if (editingVersion || !mission.missionVersions?.length) return;
 
-    if (editingVersion) {
-      // Editing existing version
-      const attackWeaponry = mapWeaponryByType(editingVersion, editingVersion.attackSideType);
-      const defenseWeaponry = mapWeaponryByType(editingVersion, editingVersion.defenseSideType);
+    // Фото уніформи нової версії копіюються з попередньої.
+    let isCancelled = false;
+    const photos = MissionModel.resolveUniformScreenshots(getLatestMissionVersion(mission.missionVersions));
+    const copy = (side: VersionSide) =>
+      Promise.all(
+        photos[side].map((photo, index) =>
+          downloadFileFromUrl(photo.url, `${initialValues.version}-${side}-uniform-${index + 1}-${photo.id}.jpg`),
+        ),
+      );
 
-      versionForm.reset({
-        version: editingVersion.version,
-        missionId: missionId,
-        attackSideType: editingVersion.attackSideType,
-        defenseSideType: editingVersion.defenseSideType,
-        attackSideSlots: editingVersion.attackSideSlots,
-        defenseSideSlots: editingVersion.defenseSideSlots,
-        minSlotsToPlay: editingVersion.minSlotsToPlay ?? null,
-        attackSideName: editingVersion.attackSideName,
-        defenseSideName: editingVersion.defenseSideName,
-        enableFriendlySide: Boolean(editingVersion.friendlySideType),
-        friendlySideType: editingVersion.friendlySideType ?? MissionGameSide.GREEN,
-        friendlyTo: editingVersion.friendlyTo ?? editingVersion.attackSideType,
-        friendlySideName: editingVersion.friendlySideName ?? '',
-        friendlySideSlots: editingVersion.friendlySideSlots ?? null,
-        file: null,
-        attackScreenshots: [],
-        defenseScreenshots: [],
-        friendlyScreenshots: [],
-        removeAttackScreenshotIds: [],
-        removeDefenseScreenshotIds: [],
-        removeFriendlyScreenshotIds: [],
-        attackWeaponry,
-        defenseWeaponry,
-        friendlyWeaponry: editingVersion.friendlySideType
-          ? mapWeaponryByType(editingVersion, editingVersion.friendlySideType)
-          : [],
-        inGameTime: getTimeInputValue(editingVersion.inGameTime),
-        weather: editingVersion.weather ?? '',
-        changelog: editingVersion.changelog ?? null,
+    setCopyingPhotos({
+      attack: photos.attack.length,
+      defense: photos.defense.length,
+      friendly: photos.friendly.length,
+    });
+
+    Promise.all([copy('attack'), copy('defense'), copy('friendly')])
+      .then(([attack, defense, friendly]) => {
+        if (isCancelled) return;
+
+        form.setValue('attackScreenshots', [...attack, ...form.getValues('attackScreenshots')]);
+        form.setValue('defenseScreenshots', [...defense, ...form.getValues('defenseScreenshots')]);
+        form.setValue('friendlyScreenshots', [...friendly, ...form.getValues('friendlyScreenshots')]);
+      })
+      .catch(error => {
+        if (isCancelled) return;
+
+        console.error('Failed to copy previous mission version screenshots:', error);
+        toast.error('Не вдалося перенести фото уніформи з попередньої версії');
+      })
+      .finally(() => {
+        if (!isCancelled) setCopyingPhotos(NO_PHOTOS);
       });
 
-      // Initialize refs to current values to prevent reset on first render
-      prevAttackSideType.current = editingVersion.attackSideType;
-      prevDefenseSideType.current = editingVersion.defenseSideType;
-      prevFriendlySideType.current = editingVersion.friendlySideType ?? MissionGameSide.GREEN;
-    } else if (mission.missionVersions?.length > 0) {
-      // Creating new version - autofill from previous
-      const previousVersion = getLatestMissionVersion(mission.missionVersions);
+    return () => {
+      isCancelled = true;
+      setCopyingPhotos(NO_PHOTOS);
+    };
+  }, [isOpen, mission, editingVersion, initialValues, form]);
 
-      const newVersion = incrementVersion(previousVersion.version, mission.missionVersions.length);
-      const attackWeaponry = mapWeaponryByType(previousVersion, previousVersion.attackSideType);
-      const defenseWeaponry = mapWeaponryByType(previousVersion, previousVersion.defenseSideType);
+  const changeSideType = (side: VersionSide, type: MissionGameSide) => {
+    const fields = SIDE_FIELDS[side];
+    const previousType = form.getValues(fields.type);
+    const options = { shouldDirty: true, shouldValidate: form.formState.isSubmitted };
 
-      versionForm.reset({
-        version: newVersion,
-        missionId: missionId,
-        attackSideType: previousVersion.attackSideType,
-        defenseSideType: previousVersion.defenseSideType,
-        attackSideSlots: previousVersion.attackSideSlots,
-        defenseSideSlots: previousVersion.defenseSideSlots,
-        minSlotsToPlay: previousVersion.minSlotsToPlay ?? null,
-        attackSideName: previousVersion.attackSideName,
-        defenseSideName: previousVersion.defenseSideName,
-        enableFriendlySide: Boolean(previousVersion.friendlySideType),
-        friendlySideType: previousVersion.friendlySideType ?? MissionGameSide.GREEN,
-        friendlyTo: previousVersion.friendlyTo ?? previousVersion.attackSideType,
-        friendlySideName: previousVersion.friendlySideName ?? '',
-        friendlySideSlots: previousVersion.friendlySideSlots ?? null,
-        file: null,
-        attackScreenshots: [],
-        defenseScreenshots: [],
-        friendlyScreenshots: [],
-        removeAttackScreenshotIds: [],
-        removeDefenseScreenshotIds: [],
-        removeFriendlyScreenshotIds: [],
-        attackWeaponry,
-        defenseWeaponry,
-        friendlyWeaponry: previousVersion.friendlySideType
-          ? mapWeaponryByType(previousVersion, previousVersion.friendlySideType)
-          : [],
-        inGameTime: getTimeInputValue(previousVersion.inGameTime),
-        weather: previousVersion.weather ?? '',
-        changelog: null,
-      });
+    form.setValue(fields.type, type, options);
+    form.setValue(
+      fields.weaponry,
+      form.getValues(fields.weaponry).map(item => ({ ...item, type })),
+      { shouldDirty: true },
+    );
 
-      prevAttackSideType.current = previousVersion.attackSideType;
-      prevDefenseSideType.current = previousVersion.defenseSideType;
-      prevFriendlySideType.current = previousVersion.friendlySideType ?? MissionGameSide.GREEN;
+    if (side === 'friendly' || !form.getValues('enableFriendlySide')) return;
 
-      const previousScreenshots = MissionModel.resolveUniformScreenshots(previousVersion);
+    const friendlyTo = form.getValues('friendlyTo');
+    if (!friendlyTo || friendlyTo === previousType) form.setValue('friendlyTo', type, options);
+  };
 
-      Promise.all([
-        Promise.all(
-          previousScreenshots.attack.map((screenshot, index) =>
-            downloadFileFromUrl(screenshot.url, `${newVersion}-attack-uniform-${index + 1}-${screenshot.id}.jpg`),
-          ),
-        ),
-        Promise.all(
-          previousScreenshots.defense.map((screenshot, index) =>
-            downloadFileFromUrl(screenshot.url, `${newVersion}-defense-uniform-${index + 1}-${screenshot.id}.jpg`),
-          ),
-        ),
-        Promise.all(
-          previousScreenshots.friendly.map((screenshot, index) =>
-            downloadFileFromUrl(screenshot.url, `${newVersion}-friendly-uniform-${index + 1}-${screenshot.id}.jpg`),
-          ),
-        ),
-      ])
-        .then(([attackScreenshots, defenseScreenshots, friendlyScreenshots]) => {
-          if (!state.visibility.isOpen || state.visibility.payload?.version) return;
+  const toggleFriendlySide = () => {
+    const isEnabled = !enableFriendlySide;
+    const options = { shouldDirty: true };
 
-          versionForm.setValue('attackScreenshots', attackScreenshots, { shouldValidate: true });
-          versionForm.setValue('defenseScreenshots', defenseScreenshots, { shouldValidate: true });
-          versionForm.setValue('friendlyScreenshots', friendlyScreenshots, { shouldValidate: true });
-        })
-        .catch(error => {
-          console.error('Failed to copy previous mission version screenshots:', error);
-        });
-    } else {
-      // Reset to defaults if no previous versions
-      versionForm.reset({
-        version: 'v1.0',
-        missionId: missionId,
-        attackSideType: '',
-        defenseSideType: '',
-        attackSideSlots: 0,
-        defenseSideSlots: 0,
-        minSlotsToPlay: null,
-        attackSideName: '',
-        defenseSideName: '',
-        enableFriendlySide: false,
-        friendlySideType: null,
-        friendlyTo: null,
-        friendlySideName: '',
-        friendlySideSlots: null,
-        file: null,
-        attackScreenshots: [],
-        defenseScreenshots: [],
-        friendlyScreenshots: [],
-        removeAttackScreenshotIds: [],
-        removeDefenseScreenshotIds: [],
-        removeFriendlyScreenshotIds: [],
-        attackWeaponry: [],
-        defenseWeaponry: [],
-        friendlyWeaponry: [],
-        inGameTime: '',
-        weather: '',
-        changelog: null,
-      });
+    form.setValue('enableFriendlySide', isEnabled, options);
+    form.clearErrors(['friendlySideType', 'friendlyTo', 'friendlySideName', 'friendlySideSlots', 'friendlyWeaponry']);
 
-      // Initialize refs to current values
-      prevAttackSideType.current = '';
-      prevDefenseSideType.current = '';
-      prevFriendlySideType.current = null;
-    }
-  }, [state.visibility.isOpen, mission, editingVersion, missionId]);
+    if (isEnabled) {
+      const freeType = SIDE_TYPES.find(type => type !== attackSideType && type !== defenseSideType);
 
-  const handleSubmit = async (data: VersionFormData) => {
-    if (!editingVersion && !data.file) {
-      versionForm.setError('file', { message: "Обов'язково" });
+      form.setValue('friendlySideType', freeType ?? MissionGameSide.GREEN, options);
+      form.setValue('friendlyTo', attackSideType || defenseSideType || null, options);
       return;
     }
 
+    form.setValue('friendlySideName', '', options);
+    form.setValue('friendlySideSlots', null, options);
+    form.setValue('friendlyWeaponry', [], options);
+    form.setValue('friendlyScreenshots', [], options);
+    form.setValue('removeFriendlyScreenshotIds', [], options);
+  };
+
+  const handleSubmit = async (data: VersionFormData) => {
     try {
       await state.save(data, onSuccess);
     } catch (error) {
       if (isAxiosError(error) && error.response?.data?.message === 'Mission file name already exists') {
-        versionForm.setError('file', { message: 'Файл з такою назвою вже існує. Змініть назву.' });
+        form.setError('file', { message: 'Файл з такою назвою вже існує. Змініть назву.' });
+        scrollToFirstError(formRef.current);
       }
     }
   };
 
-  const handleClose = () => {
-    state.visibility.close();
-    // Reset refs when closing
-    prevAttackSideType.current = undefined as any;
-    prevDefenseSideType.current = undefined as any;
-    prevFriendlySideType.current = undefined as any;
+  // Заповнену форму не закриває випадкове натискання повз вікно чи Escape.
+  const preventLoss = (event: Event) => {
+    if (isDirty) event.preventDefault();
   };
 
   if (!missionId || !mission) return null;
 
+  const sideProps = (side: VersionSide) => ({
+    form,
+    side,
+    savedPhotos: savedPhotos?.[side] ?? [],
+    copyingPhotos: copyingPhotos[side],
+    onTypeChange: (type: MissionGameSide) => changeSideType(side, type),
+  });
+
   return (
-    <Drawer open={state.visibility.isOpen} onOpenChange={state.visibility.switch}>
+    <Drawer open={isOpen} onOpenChange={state.visibility.switch}>
       <DrawerContent
-        className="w-full max-w-full overflow-hidden sm:w-[60vw] sm:max-w-[60vw]"
-        onPointerDownOutside={e => e.preventDefault()}
-        onInteractOutside={e => e.preventDefault()}
-        onEscapeKeyDown={e => e.preventDefault()}>
-        <form className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={versionForm.handleSubmit(handleSubmit)}>
+        aria-describedby={undefined}
+        className="max-w-230"
+        onEscapeKeyDown={preventLoss}
+        onInteractOutside={preventLoss}>
+        <form
+          ref={formRef}
+          noValidate
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={form.handleSubmit(handleSubmit, () => scrollToFirstError(formRef.current))}>
           <DrawerHeader>
-            <DrawerTitle>{editingVersion ? 'Редагувати версію' : 'Створити нову версію'}</DrawerTitle>
+            <DrawerTitle>{editingVersion ? 'Редагувати версію' : 'Нова версія'}</DrawerTitle>
           </DrawerHeader>
           <DrawerBody>
+            {hasPreviousVersion && <DialogLead>Дані взято з попередньої версії. Змініть те, що оновилося.</DialogLead>}
+
             <Controller
-              control={versionForm.control}
-              name="version"
+              control={form.control}
+              name="file"
               render={({ field }) => (
-                <Input
-                  {...field}
-                  label="Версія"
-                  placeholder="v1.0"
-                  error={versionForm.formState.errors.version?.message}
+                <VersionFileField
+                  value={field.value}
+                  onChange={field.onChange}
+                  currentFileName={
+                    editingVersion && (editingVersion.file?.filename || editingVersion.file?.name || 'Файл місії')
+                  }
+                  error={errors.file?.message}
                 />
               )}
             />
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               <Controller
-                control={versionForm.control}
+                control={form.control}
+                name="version"
+                render={({ field }) => (
+                  <Input
+                    {...field}
+                    label="Версія"
+                    placeholder="v1.0"
+                    autoComplete="off"
+                    error={errors.version?.message}
+                  />
+                )}
+              />
+              <Controller
+                control={form.control}
                 name="inGameTime"
-                render={({ field }) => (
-                  <Input {...field} type="time" label="Ігровий час" value={field.value || ''} placeholder="HH:mm" />
-                )}
+                render={({ field }) => <Input {...field} type="time" label="Ігровий час" value={field.value || ''} />}
               />
-              <Controller
-                control={versionForm.control}
-                name="weather"
-                render={({ field }) => (
-                  <Input {...field} label="Погода" value={field.value || ''} placeholder="Напр. дощ, туман, ясно" />
-                )}
-              />
-            </div>
-
-            <Controller
-              control={versionForm.control}
-              name="changelog"
-              render={({ field }) => (
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Список змін (опційно)</label>
-                  <MessageEditor
-                    key={
-                      state.visibility.isOpen
-                        ? `mission-version-changelog-${editingVersion?.id ?? 'new'}-${editingVersion?.updatedAt ?? ''}`
-                        : 'mission-version-changelog-closed'
-                    }
-                    initialState={field.value}
-                    placeholder="Що змінилось у цій версії..."
-                    maxCharacters={2000}
-                    showSubmit={false}
-                    textFormattingOnly
-                    allowLists
-                    onChange={({ text, lexicalState }) => field.onChange(text ? lexicalState : null)}
-                  />
-                </div>
-              )}
-            />
-
-            {/* Sides and Weaponry in 2 columns */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Attack Side Column */}
-              <div className="flex flex-col gap-4">
-                <h3 className="text-lg font-semibold text-white">{attackFactionLabel}</h3>
+              <div className="col-span-2 sm:col-span-1">
                 <Controller
-                  control={versionForm.control}
-                  name="attackSideType"
+                  control={form.control}
+                  name="weather"
                   render={({ field }) => (
-                    <Select
-                      label={sideLabels.attackTypeLabel}
-                      options={attackSideTypeSelectOptions}
-                      value={field.value || null}
-                      onChange={field.onChange}
-                      error={versionForm.formState.errors.attackSideType?.message}
-                    />
+                    <Input {...field} label="Погода" value={field.value || ''} placeholder="Дощ, туман, ясно" />
                   )}
                 />
-                <Controller
-                  control={versionForm.control}
-                  name="attackSideName"
-                  render={({ field }) => (
-                    <Input
-                      {...field}
-                      label={sideLabels.attackNameLabel}
-                      error={versionForm.formState.errors.attackSideName?.message}
-                    />
-                  )}
-                />
-                <Controller
-                  control={versionForm.control}
-                  name="attackSideSlots"
-                  render={({ field }) => (
-                    <NumericInput
-                      {...field}
-                      label={`Слоти ${attackFactionLabel}`}
-                      value={field.value || ''}
-                      onChange={e => field.onChange(parseInt(e.target.value) || 0)}
-                      error={versionForm.formState.errors.attackSideSlots?.message}
-                    />
-                  )}
-                />
-
-                {/* Attack Side Weaponry */}
-                <WeaponryFieldList
-                  form={versionForm}
-                  name="attackWeaponry"
-                  title={`Озброєння (${attackFactionLabel})`}
-                  sideType={attackSideType}
-                />
-
-                <div className="flex flex-col gap-2 mt-2">
-                  <label className="text-sm font-semibold text-zinc-300">
-                    Скріншоти уніформи ({attackFactionLabel})
-                  </label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => attackScreenshotsRef.current?.click()}>
-                    <UploadIcon className="size-4" />
-                    Завантажити скріншоти
-                  </Button>
-                  <input
-                    ref={attackScreenshotsRef}
-                    type="file"
-                    accept={IMAGE_FILE_ACCEPT}
-                    multiple
-                    onChange={e => {
-                      const { accepted, rejected } = rejectOversizedUploadFiles(Array.from(e.target.files || []));
-                      notifyOversizedUploadFiles(rejected);
-                      if (!accepted.length) {
-                        e.currentTarget.value = '';
-                        return;
-                      }
-                      const current = versionForm.getValues('attackScreenshots');
-                      versionForm.setValue('attackScreenshots', [...current, ...accepted], { shouldValidate: true });
-                      e.currentTarget.value = '';
-                    }}
-                    className="invisible"
-                  />
-
-                  {resolvedEditingScreenshots?.attack
-                    ?.filter(s => !versionForm.watch('removeAttackScreenshotIds').includes(s.id))
-                    .map(screenshot => (
-                      <div
-                        key={screenshot.id}
-                        className="flex items-center justify-between rounded border border-white/10 p-2">
-                        <a
-                          href={screenshot.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 min-w-0 text-xs underline">
-                          <img
-                            src={screenshot.url}
-                            alt="Існуючий скріншот уніформи"
-                            className="h-8 w-8 rounded object-cover border border-white/10 shrink-0"
-                          />
-                          <span className="truncate">Існуючий скріншот</span>
-                        </a>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            versionForm.setValue(
-                              'removeAttackScreenshotIds',
-                              [...versionForm.getValues('removeAttackScreenshotIds'), screenshot.id],
-                              { shouldValidate: true },
-                            )
-                          }>
-                          <TrashIcon className="size-4 text-red-400" />
-                        </Button>
-                      </div>
-                    ))}
-
-                  {versionForm.watch('attackScreenshots').map((file, index) => (
-                    <div
-                      key={`${file.name}-${index}`}
-                      className="flex items-center justify-between rounded border border-white/10 p-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <LocalScreenshotPreview file={file} />
-                        <span className="text-xs text-zinc-300 truncate">{file.name}</span>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          const current = versionForm.getValues('attackScreenshots');
-                          versionForm.setValue(
-                            'attackScreenshots',
-                            current.filter((_, i) => i !== index),
-                            { shouldValidate: true },
-                          );
-                        }}>
-                        <TrashIcon className="size-4 text-red-400" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
               </div>
-
-              {/* Defense Side Column */}
-              <div className="flex flex-col gap-4">
-                <h3 className="text-lg font-semibold text-white">{defenseFactionLabel}</h3>
-                <Controller
-                  control={versionForm.control}
-                  name="defenseSideType"
-                  render={({ field }) => (
-                    <Select
-                      label={sideLabels.defenseTypeLabel}
-                      options={defenseSideTypeSelectOptions}
-                      value={field.value || null}
-                      onChange={field.onChange}
-                      error={versionForm.formState.errors.defenseSideType?.message}
-                    />
-                  )}
-                />
-                <Controller
-                  control={versionForm.control}
-                  name="defenseSideName"
-                  render={({ field }) => (
-                    <Input
-                      {...field}
-                      label={sideLabels.defenseNameLabel}
-                      error={versionForm.formState.errors.defenseSideName?.message}
-                    />
-                  )}
-                />
-                <Controller
-                  control={versionForm.control}
-                  name="defenseSideSlots"
-                  render={({ field }) => (
-                    <NumericInput
-                      {...field}
-                      label={`Слоти ${defenseFactionLabel}`}
-                      value={field.value || ''}
-                      onChange={e => field.onChange(parseInt(e.target.value) || 0)}
-                      error={versionForm.formState.errors.defenseSideSlots?.message}
-                    />
-                  )}
-                />
-
-                {/* Defense Side Weaponry */}
-                <WeaponryFieldList
-                  form={versionForm}
-                  name="defenseWeaponry"
-                  title={`Озброєння (${defenseFactionLabel})`}
-                  sideType={defenseSideType}
-                />
-
-                <div className="flex flex-col gap-2 mt-2">
-                  <label className="text-sm font-semibold text-zinc-300">
-                    Скріншоти уніформи ({defenseFactionLabel})
-                  </label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => defenseScreenshotsRef.current?.click()}>
-                    <UploadIcon className="size-4" />
-                    Завантажити скріншоти
-                  </Button>
-                  <input
-                    ref={defenseScreenshotsRef}
-                    type="file"
-                    accept={IMAGE_FILE_ACCEPT}
-                    multiple
-                    onChange={e => {
-                      const { accepted, rejected } = rejectOversizedUploadFiles(Array.from(e.target.files || []));
-                      notifyOversizedUploadFiles(rejected);
-                      if (!accepted.length) {
-                        e.currentTarget.value = '';
-                        return;
-                      }
-                      const current = versionForm.getValues('defenseScreenshots');
-                      versionForm.setValue('defenseScreenshots', [...current, ...accepted], { shouldValidate: true });
-                      e.currentTarget.value = '';
-                    }}
-                    className="invisible"
-                  />
-
-                  {resolvedEditingScreenshots?.defense
-                    ?.filter(s => !versionForm.watch('removeDefenseScreenshotIds').includes(s.id))
-                    .map(screenshot => (
-                      <div
-                        key={screenshot.id}
-                        className="flex items-center justify-between rounded border border-white/10 p-2">
-                        <a
-                          href={screenshot.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 min-w-0 text-xs underline">
-                          <img
-                            src={screenshot.url}
-                            alt="Існуючий скріншот уніформи"
-                            className="h-8 w-8 rounded object-cover border border-white/10 shrink-0"
-                          />
-                          <span className="truncate">Існуючий скріншот</span>
-                        </a>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            versionForm.setValue(
-                              'removeDefenseScreenshotIds',
-                              [...versionForm.getValues('removeDefenseScreenshotIds'), screenshot.id],
-                              { shouldValidate: true },
-                            )
-                          }>
-                          <TrashIcon className="size-4 text-red-400" />
-                        </Button>
-                      </div>
-                    ))}
-
-                  {versionForm.watch('defenseScreenshots').map((file, index) => (
-                    <div
-                      key={`${file.name}-${index}`}
-                      className="flex items-center justify-between rounded border border-white/10 p-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <LocalScreenshotPreview file={file} />
-                        <span className="text-xs text-zinc-300 truncate">{file.name}</span>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          const current = versionForm.getValues('defenseScreenshots');
-                          versionForm.setValue(
-                            'defenseScreenshots',
-                            current.filter((_, i) => i !== index),
-                            { shouldValidate: true },
-                          );
-                        }}>
-                        <TrashIcon className="size-4 text-red-400" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-4 rounded-lg border border-white/10 bg-black/20 p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-white">
-                  {enableFriendlySide ? friendlyFactionLabel : 'Третя (союзна) фракція'}
-                </h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const enabled = !versionForm.getValues('enableFriendlySide');
-                    versionForm.setValue('enableFriendlySide', enabled);
-                    if (!enabled) {
-                      versionForm.setValue('friendlySideName', '');
-                      versionForm.setValue('friendlySideSlots', null);
-                      versionForm.setValue('friendlyWeaponry', []);
-                      versionForm.setValue('friendlyScreenshots', []);
-                      versionForm.setValue('removeFriendlyScreenshotIds', []);
-                    } else {
-                      const attackType = versionForm.getValues('attackSideType');
-                      const defenseType = versionForm.getValues('defenseSideType');
-                      const freeType =
-                        sideTypeOptions.find(option => option.value !== attackType && option.value !== defenseType)
-                          ?.value ?? MissionGameSide.GREEN;
-                      versionForm.setValue('friendlySideType', freeType);
-                      versionForm.setValue('friendlyTo', attackType || defenseType || null);
-                    }
-                  }}>
-                  {enableFriendlySide ? 'Прибрати' : 'Додати фракцію'}
-                </Button>
-              </div>
-
-              {enableFriendlySide && (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Controller
-                      control={versionForm.control}
-                      name="friendlySideType"
-                      render={({ field }) => (
-                        <Select
-                          label="Тип союзної фракції"
-                          options={friendlySideTypeSelectOptions}
-                          value={field.value}
-                          onChange={field.onChange}
-                          error={versionForm.formState.errors.friendlySideType?.message}
-                        />
-                      )}
-                    />
-                    <Controller
-                      control={versionForm.control}
-                      name="friendlyTo"
-                      render={({ field }) => (
-                        <Select
-                          label="Союзник до"
-                          options={[
-                            ...(attackSideType
-                              ? [
-                                  {
-                                    value: attackSideType,
-                                    label: `${attackFactionLabel} (${attackSideType})`,
-                                  },
-                                ]
-                              : []),
-                            ...(defenseSideType
-                              ? [
-                                  {
-                                    value: defenseSideType,
-                                    label: `${defenseFactionLabel} (${defenseSideType})`,
-                                  },
-                                ]
-                              : []),
-                          ]}
-                          value={field.value || null}
-                          onChange={field.onChange}
-                        />
-                      )}
-                    />
-                    <Controller
-                      control={versionForm.control}
-                      name="friendlySideName"
-                      render={({ field }) => (
-                        <Input
-                          {...field}
-                          value={field.value ?? ''}
-                          label="Назва союзної фракції"
-                          error={versionForm.formState.errors.friendlySideName?.message}
-                        />
-                      )}
-                    />
-                    <Controller
-                      control={versionForm.control}
-                      name="friendlySideSlots"
-                      render={({ field }) => (
-                        <NumericInput
-                          {...field}
-                          label={`Слоти ${friendlyFactionLabel}`}
-                          value={field.value || ''}
-                          onChange={e => {
-                            const parsed = parseInt(e.target.value, 10);
-                            field.onChange(Number.isFinite(parsed) ? parsed : null);
-                          }}
-                          error={versionForm.formState.errors.friendlySideSlots?.message}
-                        />
-                      )}
-                    />
-                  </div>
-
-                  <WeaponryFieldList
-                    form={versionForm}
-                    name="friendlyWeaponry"
-                    title={`Озброєння (${friendlyFactionLabel})`}
-                    sideType={friendlySideType || MissionGameSide.GREEN}
-                  />
-
-                  <div className="flex flex-col gap-2 mt-2">
-                    <label className="text-sm font-semibold text-zinc-300">
-                      Скріншоти уніформи ({friendlyFactionLabel})
-                    </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => friendlyScreenshotsRef.current?.click()}>
-                      <UploadIcon className="size-4" />
-                      Завантажити скріншоти
-                    </Button>
-                    <input
-                      ref={friendlyScreenshotsRef}
-                      type="file"
-                      accept={IMAGE_FILE_ACCEPT}
-                      multiple
-                      onChange={e => {
-                        const { accepted, rejected } = rejectOversizedUploadFiles(Array.from(e.target.files || []));
-                        notifyOversizedUploadFiles(rejected);
-                        if (!accepted.length) {
-                          e.currentTarget.value = '';
-                          return;
-                        }
-                        const current = versionForm.getValues('friendlyScreenshots');
-                        versionForm.setValue('friendlyScreenshots', [...current, ...accepted], {
-                          shouldValidate: true,
-                        });
-                        e.currentTarget.value = '';
-                      }}
-                      className="invisible"
-                    />
-
-                    {resolvedEditingScreenshots?.friendly
-                      ?.filter(s => !versionForm.watch('removeFriendlyScreenshotIds').includes(s.id))
-                      .map(screenshot => (
-                        <div
-                          key={screenshot.id}
-                          className="flex items-center justify-between rounded border border-white/10 p-2">
-                          <a
-                            href={screenshot.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-2 min-w-0 text-xs underline">
-                            <img
-                              src={screenshot.url}
-                              alt="Існуючий скріншот уніформи"
-                              className="h-8 w-8 rounded object-cover border border-white/10 shrink-0"
-                            />
-                            <span className="truncate">Існуючий скріншот</span>
-                          </a>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              versionForm.setValue(
-                                'removeFriendlyScreenshotIds',
-                                [...versionForm.getValues('removeFriendlyScreenshotIds'), screenshot.id],
-                                { shouldValidate: true },
-                              )
-                            }>
-                            <TrashIcon className="size-4 text-red-400" />
-                          </Button>
-                        </div>
-                      ))}
-
-                    {versionForm.watch('friendlyScreenshots').map((file, index) => (
-                      <div
-                        key={`${file.name}-${index}`}
-                        className="flex items-center justify-between rounded border border-white/10 p-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <LocalScreenshotPreview file={file} />
-                          <span className="text-xs text-zinc-300 truncate">{file.name}</span>
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            const current = versionForm.getValues('friendlyScreenshots');
-                            versionForm.setValue(
-                              'friendlyScreenshots',
-                              current.filter((_, i) => i !== index),
-                              { shouldValidate: true },
-                            );
-                          }}>
-                          <TrashIcon className="size-4 text-red-400" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
             </div>
 
             {mission.missionType === MissionType.mini && (
               <Controller
-                control={versionForm.control}
+                control={form.control}
                 name="minSlotsToPlay"
                 render={({ field }) => (
                   <NumericInput
-                    label="Мін. слотів для гри (опційно)"
+                    label={
+                      <>
+                        Мінімум слотів для гри
+                        <Optional />
+                      </>
+                    }
                     value={field.value ?? ''}
-                    onChange={e => {
-                      const value = e.target.value;
-                      field.onChange(value === '' ? null : parseInt(value, 10) || null);
-                    }}
-                    error={versionForm.formState.errors.minSlotsToPlay?.message}
+                    onChange={event => field.onChange(parseInt(event.target.value, 10) || null)}
+                    error={errors.minSlotsToPlay?.message}
                   />
                 )}
               />
             )}
 
             <Controller
-              control={versionForm.control}
-              name="file"
-              render={({ field: { onChange, value, ...field } }) => (
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">
-                    Файл місії {editingVersion && '(залиште порожнім, щоб не змінювати)'}
-                  </label>
-                  {versionForm.formState.errors.file && (
-                    <p className="text-sm text-red-400">{versionForm.formState.errors.file.message}</p>
-                  )}
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    type="button"
-                    onClick={e => {
-                      e.preventDefault();
-                      fileRef.current?.click();
-                    }}>
-                    <UploadIcon className="size-4" />
-                    {value ? 'Змінити файл' : 'Обрати файл'}
-                  </Button>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept=".pbo,.p3d"
-                    onChange={e => onChange(resolveUploadFileFromInput(e.target.files?.[0], e.currentTarget))}
-                    className="invisible"
+              control={form.control}
+              name="changelog"
+              render={({ field }) => (
+                <Field
+                  label={
+                    <>
+                      Список змін
+                      <Optional />
+                    </>
+                  }>
+                  <MessageEditor
+                    key={editorKey}
+                    initialState={initialValues.changelog}
+                    placeholder="Що змінилося в цій версії"
+                    maxCharacters={2000}
+                    showSubmit={false}
+                    textFormattingOnly
+                    allowLists
+                    onChange={({ text, lexicalState }) => field.onChange(text ? lexicalState : null)}
                   />
-                </div>
+                </Field>
               )}
             />
+
+            <div className="mt-1.5 grid gap-3 md:grid-cols-2 md:gap-4">
+              <VersionSideFields
+                {...sideProps('attack')}
+                title={sideLabels.attackTitle}
+                usedTypes={[defenseSideType, enableFriendlySide ? friendlySideType : null]}
+              />
+              <VersionSideFields
+                {...sideProps('defense')}
+                title={sideLabels.defenseTitle}
+                usedTypes={[attackSideType, enableFriendlySide ? friendlySideType : null]}
+              />
+            </div>
+
+            {enableFriendlySide && (
+              <VersionSideFields
+                {...sideProps('friendly')}
+                title="Союзна фракція"
+                usedTypes={[attackSideType, defenseSideType]}
+                allies={[
+                  { type: attackSideType, name: attackSideName.trim() || sideLabels.attackTitle },
+                  { type: defenseSideType, name: defenseSideName.trim() || sideLabels.defenseTitle },
+                ]}
+              />
+            )}
+            <Button type="button" variant="soft" size="md" className="w-full" onClick={toggleFriendlySide}>
+              {enableFriendlySide ? 'Прибрати союзну фракцію' : 'Додати союзну фракцію'}
+            </Button>
+
+            {editingVersion && (
+              <DialogNote>Якщо додати або прибрати фото уніформи, версія теж знову чекатиме перевірки.</DialogNote>
+            )}
           </DrawerBody>
 
-          <DrawerFooter className="border-t border-white/10 pt-4 sm:flex-row sm:justify-between">
-            <Button type="button" variant="outline" onClick={handleClose}>
+          <DrawerFooter>
+            <Button type="button" variant="soft" onClick={state.visibility.close}>
               Скасувати
             </Button>
-            <Button type="submit" disabled={state.loader.isLoading || !versionForm.formState.isValid}>
-              {state.loader.isLoading ? (
-                <>
-                  <LoaderIcon className="size-4 animate-spin" />
-                  {editingVersion ? 'Збереження...' : 'Створення...'}
-                </>
-              ) : editingVersion ? (
-                'Зберегти зміни'
-              ) : (
-                'Створити версію'
-              )}
-            </Button>
+            <SubmitButton type="submit" isLoading={state.loader.isLoading} disabled={copyingPhotos !== NO_PHOTOS}>
+              {editingVersion ? 'Зберегти зміни' : 'Створити версію'}
+            </SubmitButton>
           </DrawerFooter>
         </form>
       </DrawerContent>

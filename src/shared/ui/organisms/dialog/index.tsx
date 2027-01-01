@@ -5,31 +5,108 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { XIcon } from 'lucide-react';
 
+import { POPUP_ICON_BUTTON_CLASS_NAME, SCROLL_CLASS_NAME } from '@/shared/ui/design-system/popup';
 import { cn } from '@/shared/utils/cn';
 import { DialogPortalTargetRefContext } from './portal-target-context';
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
-}
+const Dialog = DialogPrimitive.Root;
 
-function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+function DialogTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
-}
+/** Затемнення малює сам DialogContent. Компонент лишається для вікон, що ставлять його окремо. */
+const DialogOverlay = () => null;
 
-function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
-}
+export type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> & {
+  showCloseButton?: boolean;
+  /** Велике вікно з формою: на телефоні займає весь екран. */
+  fullScreenOnPhone?: boolean;
+  /** Вміст сам ділиться на шапку, прокрутку й підвал. */
+  splitLayout?: boolean;
+  overlayClassName?: string;
+};
 
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+/** Вікно по центру екрана, на телефоні внизу на всю ширину. */
+const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
+  (
+    {
+      className,
+      overlayClassName,
+      children,
+      showCloseButton = true,
+      fullScreenOnPhone = false,
+      splitLayout = false,
+      onOpenAutoFocus,
+      ...props
+    },
+    forwardedRef,
+  ) => {
+    const contentRef = React.useRef<HTMLDivElement>(null);
+    const composedRef = useComposedRefs(forwardedRef, contentRef);
+
+    return (
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          data-slot="dialog-overlay"
+          className={cn(
+            'fixed inset-0 z-50 flex animate-[shade-in_180ms_ease-out] items-end justify-center bg-black/68 motion-reduce:animate-none sm:items-center sm:p-5 [@media(max-height:479px)]:sm:p-2',
+            !fullScreenOnPhone && 'max-sm:pt-7',
+            overlayClassName,
+          )}>
+          <DialogPrimitive.Content
+            ref={composedRef}
+            data-slot="dialog-content"
+            data-window=""
+            className={cn(
+              'relative flex max-h-full w-full max-w-130 animate-[window-in_220ms_cubic-bezier(0.16,1,0.3,1)] flex-col overflow-hidden rounded-[20px] bg-[#1b1e1d] text-white shadow-[0_24px_80px_rgba(0,0,0,0.6)] outline-none motion-reduce:animate-none max-sm:max-w-none max-sm:animate-[sheet-in_220ms_cubic-bezier(0.16,1,0.3,1)]',
+              fullScreenOnPhone ? 'max-sm:h-full max-sm:rounded-none' : 'max-sm:rounded-b-none',
+              className,
+            )}
+            onOpenAutoFocus={event => {
+              onOpenAutoFocus?.(event);
+              // На телефоні фокус у полі одразу відкрив би клавіатуру.
+              if (event.defaultPrevented || !window.matchMedia('(pointer: coarse)').matches) return;
+              event.preventDefault();
+              contentRef.current?.focus();
+            }}
+            {...props}>
+            <DialogPortalTargetRefContext.Provider value={contentRef}>
+              {splitLayout ? (
+                children
+              ) : (
+                <div
+                  className={cn(
+                    'flex min-h-0 flex-1 flex-col gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-7 sm:pb-6.5',
+                    SCROLL_CLASS_NAME,
+                  )}>
+                  {children}
+                </div>
+              )}
+            </DialogPortalTargetRefContext.Provider>
+            {showCloseButton && (
+              <DialogPrimitive.Close
+                data-slot="dialog-close"
+                aria-label="Закрити"
+                className={cn(POPUP_ICON_BUTTON_CLASS_NAME, 'absolute top-3 right-2 z-20 sm:top-5.5 sm:right-4')}>
+                <XIcon className="size-5.5" />
+              </DialogPrimitive.Close>
+            )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Overlay>
+      </DialogPrimitive.Portal>
+    );
+  },
+);
+DialogContent.displayName = 'DialogContent';
+
+/** Під час прокрутки лишається вгорі вікна. */
+function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
+    <div
+      data-slot="dialog-header"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50',
+        'sticky top-0 z-10 -mx-4 grid shrink-0 gap-2 bg-[#1b1e1d] px-4 pt-4.5 pb-1 sm:-mx-7 sm:px-7 sm:pt-7',
         className,
       )}
       {...props}
@@ -37,58 +114,15 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
   );
 }
 
-const DialogContent = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentProps<typeof DialogPrimitive.Content> & {
-    showCloseButton?: boolean;
-  }
->(({ className, children, showCloseButton = true, ...props }, forwardedRef) => {
-  const portalTargetRef = React.useRef<HTMLDivElement>(null);
-  const composedRef = useComposedRefs(forwardedRef, portalTargetRef);
-
-  return (
-    <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
-      <DialogPrimitive.Content
-        ref={composedRef}
-        data-slot="dialog-content"
-        className={cn(
-          'bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg',
-          className,
-        )}
-        {...props}>
-        <DialogPortalTargetRefContext.Provider value={portalTargetRef}>
-          {children}
-        </DialogPortalTargetRefContext.Provider>
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-1 right-1 inline-flex size-9 items-center justify-center rounded-md border border-transparent bg-transparent text-zinc-200 opacity-70 transition-opacity hover:bg-white/5 hover:border-white/10 hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer">
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Content>
-    </DialogPortal>
-  );
-});
-DialogContent.displayName = 'DialogContent';
-
-function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
-      {...props}
-    />
-  );
-}
-
+/** Кнопки вікна. Під час прокрутки лишаються внизу, `after` закриває відступ під ними. */
 function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn(
+        'sticky bottom-0 z-10 -mx-4 mt-1 flex shrink-0 justify-end gap-2 bg-[#1b1e1d] px-4 py-1.5 sm:-mx-7 sm:px-7 after:absolute after:inset-x-0 after:top-full after:h-[calc(1rem+env(safe-area-inset-bottom))] after:bg-[#1b1e1d] sm:after:h-6.5 max-sm:[&>[data-slot=button]]:grow [&>[data-slot=button]]:h-11 [&>[data-slot=button]]:min-w-0 [&>[data-slot=button]]:rounded-lg [&>[data-slot=button]]:px-4 [&>[data-slot=button]]:text-base [&>[data-slot=button]]:font-semibold sm:[&>[data-slot=button]]:px-5.5',
+        className,
+      )}
       {...props}
     />
   );
@@ -98,7 +132,10 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold', className)}
+      className={cn(
+        'pr-10 text-[1.4375rem] leading-tight font-bold tracking-tight wrap-anywhere sm:text-[1.5625rem]',
+        className,
+      )}
       {...props}
     />
   );
@@ -108,7 +145,7 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-muted-foreground text-sm', className)}
+      className={cn('text-[1.0625rem] text-zinc-300', className)}
       {...props}
     />
   );
@@ -116,13 +153,11 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 
 export {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogOverlay,
-  DialogPortal,
   DialogTitle,
   DialogTrigger,
 };

@@ -1,130 +1,84 @@
-import { session } from '@/entities/session/session.state';
-import { SquadModel } from '@/entities/squad/squad.model';
-import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
 import { ColumnDef } from '@tanstack/react-table';
-import { EditIcon, MoreHorizontalIcon, TrashIcon } from 'lucide-react';
+import { UsersIcon } from 'lucide-react';
 
-import { observer } from 'mobx-react-lite';
-
-import Image from 'next/image';
-import { squadsPageState } from './state/squads-page.state';
+import { MissionModel } from '@/entities/mission/mission.model';
+import { SquadModel } from '@/entities/squad/squad.model';
 import { UserNicknameText } from '@/entities/user/ui/user-text';
+import { AdminImage } from '../ui/admin-image';
+import { DeleteButton, EditButton } from '../ui/row-actions';
+import { squadsPageState } from './state/squads-page.state';
 
 export const columns: ColumnDef<SquadModel>[] = [
   {
-    accessorKey: 'logo',
-    header: () => <div>Назва</div>,
-    cell: ({ row }) => {
-      return (
-        <Image
-          src={row.original.data.logo?.url || '/images/avatar.jpg'}
-          alt={row.original.data.name}
-          width={40}
-          height={40}
-          unoptimized={!row.original.data.logo?.url?.startsWith('https')}
+    id: 'name',
+    header: 'Назва',
+    meta: { width: 'minmax(0,2fr)' },
+    cell: ({ row }) => (
+      <span className="flex items-center gap-3">
+        <AdminImage url={row.original.data.logo?.url} icon={UsersIcon} />
+        <span className="min-w-0">
+          {row.original.data.name}
+          <span className="block text-[0.9375rem] font-normal text-zinc-400">Тег: {row.original.data.tag}</span>
+        </span>
+      </span>
+    ),
+  },
+  {
+    id: 'leader',
+    header: 'Лідер',
+    meta: { width: 'minmax(0,1.2fr)', label: 'Лідер' },
+    cell: ({ row }) =>
+      row.original.data.leader ? (
+        <UserNicknameText
+          className="font-semibold"
+          user={row.original.data.leader}
+          tag={row.original.data.tag}
+          sideType={row.original.data.side?.type}
         />
-      );
-    },
+      ) : (
+        <span className="text-zinc-400">—</span>
+      ),
   },
-
   {
-    accessorKey: 'tag',
-    header: () => <div>Тег</div>,
-    cell: ({ row }) => {
-      return <div>{row.original.data.tag}</div>;
-    },
+    id: 'members',
+    header: 'Учасників',
+    meta: { width: '6.25rem', label: 'Учасників' },
+    cell: ({ row }) => <span className="tabular-nums">{row.original.data._count?.members ?? 0}</span>,
   },
-
   {
-    accessorKey: 'name',
-    header: () => <div>Назва</div>,
-    cell: ({ row }) => {
-      return <div>{row.original.data.name}</div>;
-    },
+    id: 'side',
+    header: 'Сторона',
+    meta: { width: 'minmax(0,1fr)', label: 'Сторона' },
+    cell: ({ row }) => (
+      <span className={MissionModel.resolveMissionSideColor(row.original.data.side?.type).text}>
+        {row.original.data.side?.name ?? '—'}
+      </span>
+    ),
   },
-
   {
-    accessorKey: 'leader',
-    header: () => <div>Лідер</div>,
+    id: 'server',
+    header: 'Сервер',
+    meta: { width: 'minmax(0,0.9fr)', label: 'Сервер' },
+    cell: ({ row }) => row.original.data.side?.server?.name ?? '—',
+  },
+  {
+    id: 'actions',
+    meta: { width: '5.375rem' },
     cell: ({ row }) => {
+      const squad = row.original.data;
+
       return (
-        <div>
-          <UserNicknameText
-            user={row.original.data.leader || null}
-            tag={row.original.data.tag}
-            sideType={row.original.data.side?.type}
+        <>
+          <EditButton
+            name={squad.name}
+            onClick={() => squadsPageState.manageSquad.modal.open({ mode: 'manage', squad })}
           />
-        </div>
+          <DeleteButton
+            name={squad.name}
+            onClick={() => squadsPageState.manageSquad.modal.open({ mode: 'delete', squad })}
+          />
+        </>
       );
     },
-  },
-
-  {
-    accessorKey: 'members',
-    header: () => <div>Учасників</div>,
-    cell: ({ row }) => {
-      return <div>{row.original.data?._count?.members ?? 0}</div>;
-    },
-  },
-
-  {
-    accessorKey: 'type',
-    header: () => <div>Сторона</div>,
-    cell: observer(({ row }) => {
-      return <div>{row.original.data.side?.name}</div>;
-    }),
-  },
-
-  {
-    accessorKey: 'server',
-    header: () => <div>Сервер</div>,
-    cell: observer(({ row }) => {
-      return <div>{row.original.data.side?.server?.name}</div>;
-    }),
-  },
-
-  {
-    accessorKey: 'actions',
-    header: () => <div>Дії</div>,
-    cell: observer(({ row }) => {
-      return (
-        <Popover
-          className="w-fit flex flex-col gap-2"
-          trigger={
-            <Button size="icon" variant="secondary">
-              <MoreHorizontalIcon className="w-4 h-4" />
-            </Button>
-          }>
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
-              squadsPageState.manageSquad.modal.open({
-                mode: 'manage',
-                squad: row.original.data,
-              });
-            }}>
-            <EditIcon className="w-4 h-4 text-yellow-500" />
-            Редагувати
-          </Button>
-
-          <Button
-            size="sm"
-            variant="secondary"
-            align="left"
-            onClick={() => {
-              squadsPageState.manageSquad.modal.open({
-                mode: 'delete',
-                squad: row.original.data,
-              });
-            }}>
-            <TrashIcon className="w-4 h-4 text-red-500" />
-            Видалити
-          </Button>
-        </Popover>
-      );
-    }),
   },
 ];

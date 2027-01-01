@@ -3,7 +3,7 @@
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import toast from 'react-hot-toast';
-import { LoaderIcon, UploadIcon } from 'lucide-react';
+import { LoaderIcon } from 'lucide-react';
 import { FixedCropperRef, ImageRestriction } from 'react-advanced-cropper';
 
 import { session } from '@/entities/session/session.state';
@@ -12,12 +12,21 @@ import { Squad, UpdateMySquadDto } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
 import { Input, NumericInput } from '@/shared/ui/atoms/input';
 import { Switch } from '@/shared/ui/atoms/switch';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/organisms/dialog';
 import { CropperWithZoom } from '@/shared/ui/organisms/cropper-with-zoom';
 import { base64ToFile, ensureValidUploadFile, resolveUploadFileFromInput } from '@/shared/utils/file';
-import { ChangeSocials } from '@/features/user/change-socials';
+import { SocialsForm } from '@/features/user/change-socials';
 import { SocialKeys } from '@/features/user/change-socials/data';
 import { MessageEditor, MessageEditorSubmitPayload } from '@/features/chat/editor';
+import { cn } from '@/shared/utils/cn';
+import {
+  BLOCK_CLASS_NAME,
+  BUTTON_CLASS_NAME,
+  CONTROL_HEIGHT_CLASS_NAME,
+  SOFT_BUTTON_CLASS_NAME,
+} from '@/shared/ui/design-system';
+
+const INPUT_CLASS_NAME = cn(CONTROL_HEIGHT_CLASS_NAME, 'px-3 text-base');
 
 type UpdateMySquadFormProps = {
   squad: Squad;
@@ -144,6 +153,8 @@ export const UpdateMySquadForm: FC<UpdateMySquadFormProps> = ({ squad, onUpdated
 
   const handleLogoChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = resolveUploadFileFromInput(event.target.files?.[0], event.currentTarget);
+    // Те саме фото можна обрати знову.
+    event.target.value = '';
 
     if (!file) return;
 
@@ -176,128 +187,134 @@ export const UpdateMySquadForm: FC<UpdateMySquadFormProps> = ({ squad, onUpdated
   return (
     <>
       <Dialog open={cropperOpen} onOpenChange={handleCloseCropper}>
-        <DialogOverlay />
-        <DialogContent>
+        <DialogContent aria-describedby={undefined} className="max-w-115">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Обрізати лого загону</DialogTitle>
+            <DialogTitle>Змінити лого загону</DialogTitle>
           </DialogHeader>
-
-          <div className="flex flex-col gap-3 overflow-hidden">
-            {logoToCropPreview && (
-              <CropperWithZoom
-                ref={cropperRef}
-                className="h-64 rounded-sm"
-                src={logoToCropPreview}
-                imageRestriction={ImageRestriction.stencil}
-                stencilProps={{
-                  handlers: false,
-                  lines: true,
-                  movable: false,
-                  resizable: false,
-                }}
-                stencilSize={{
-                  height: 256,
-                  width: 256,
-                }}
-              />
-            )}
-
-            <div className="flex justify-between gap-2">
-              <Button type="button" variant="outline" onClick={() => handleCloseCropper(false)}>
-                Скасувати
-              </Button>
-              <Button type="button" onClick={handleSaveCroppedLogo} disabled={!logoToCropPreview}>
-                Застосувати
-              </Button>
-            </div>
-          </div>
+          {logoToCropPreview && (
+            <CropperWithZoom
+              ref={cropperRef}
+              className="h-72"
+              src={logoToCropPreview}
+              imageRestriction={ImageRestriction.stencil}
+              stencilProps={{
+                handlers: false,
+                lines: true,
+                movable: false,
+                resizable: false,
+              }}
+              stencilSize={{
+                height: 256,
+                width: 256,
+              }}
+            />
+          )}
+          <DialogFooter className="justify-between sm:justify-between">
+            <Button type="button" variant="soft" onClick={() => logoInputRef.current?.click()}>
+              Інше фото
+            </Button>
+            <Button type="button" onClick={handleSaveCroppedLogo} disabled={!logoToCropPreview}>
+              Застосувати
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-black/40 p-4">
-        <div className="flex flex-col gap-1">
-          <div className="text-sm font-semibold text-white">Налаштування загону</div>
-          <p className="text-xs text-zinc-500">Ці поля може змінювати лідер або заступник загону.</p>
+      <div className={cn(BLOCK_CLASS_NAME, 'grid gap-x-10 gap-y-5 lg:grid-cols-[10rem_minmax(0,1fr)]')}>
+        <div className="flex flex-col items-center gap-3">
+          <input
+            ref={logoInputRef}
+            className="hidden"
+            type="file"
+            accept="image/png, image/jpeg, image/jpg, image/webp, image/gif"
+            disabled={isSaving}
+            onChange={handleLogoChange}
+          />
+          <Image
+            src={logoSrc}
+            alt={`Емблема загону ${squad.name}`}
+            width={144}
+            height={144}
+            className="size-36 object-contain"
+            unoptimized={!logoSrc.startsWith('https')}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            className={SOFT_BUTTON_CLASS_NAME}
+            disabled={isSaving}
+            onClick={() => logoInputRef.current?.click()}>
+            Змінити лого
+          </Button>
         </div>
 
-        <div className="flex flex-col gap-4 sm:flex-row">
-          <div className="flex shrink-0 flex-col items-center gap-2">
-            <input
-              ref={logoInputRef}
-              className="hidden"
-              type="file"
-              accept="image/png, image/jpeg, image/jpg, image/webp, image/gif"
-              disabled={isSaving}
-              onChange={handleLogoChange}
-            />
-            <div className="overflow-hidden rounded-lg border border-white/10 bg-black/70">
-              <Image
-                src={logoSrc}
-                alt={squad.name}
-                width={96}
-                height={96}
-                className="size-24 object-cover"
-                unoptimized={!logoSrc.startsWith('https')}
-              />
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isSaving}
-              onClick={() => logoInputRef.current?.click()}>
-              <UploadIcon className="size-4" />
-              Змінити лого
-            </Button>
-          </div>
-
-          <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-6">
+          <form
+            className="grid min-w-0 gap-x-4 gap-y-6 pt-2 sm:grid-cols-2"
+            onSubmit={event => {
+              event.preventDefault();
+              void handleSubmit();
+            }}>
             <Input
               label="Назва загону"
+              aria-label="Назва загону"
+              className={INPUT_CLASS_NAME}
               value={name}
               disabled={isSaving}
               onChange={event => setName(event.target.value)}
             />
-            <Input label="Тег загону" value={tag} disabled={isSaving} onChange={event => setTag(event.target.value)} />
+            <Input
+              label="Тег загону"
+              aria-label="Тег загону"
+              className={INPUT_CLASS_NAME}
+              value={tag}
+              disabled={isSaving}
+              onChange={event => setTag(event.target.value)}
+            />
             <NumericInput
               label="Активних учасників"
+              aria-label="Активних учасників"
+              className={INPUT_CLASS_NAME}
               value={activeCount}
               disabled={isSaving}
               onChange={event => setActiveCount(event.target.value)}
             />
-            <label className="flex h-9 items-center justify-between rounded-md border border-neutral-700 bg-black/70 px-3 text-sm text-zinc-100">
+            <label className="flex h-11 cursor-pointer items-center justify-between gap-4 sm:h-10">
               <span>Набір у загін</span>
-              <Switch checked={recruiting} disabled={isSaving} onCheckedChange={setRecruiting} />
+              <Switch
+                className="mr-1 scale-125"
+                checked={recruiting}
+                disabled={isSaving}
+                onCheckedChange={setRecruiting}
+              />
             </label>
-          </div>
-        </div>
+            <Button
+              type="submit"
+              disabled={isSaving || !isValid}
+              className={cn(BUTTON_CLASS_NAME, 'sm:justify-self-start')}>
+              {isSaving && <LoaderIcon className="size-4 animate-spin" />}
+              Зберегти зміни
+            </Button>
+          </form>
 
-        <div className="rounded-lg border border-white/10 bg-black/30 p-3">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Опис загону</div>
-          <MessageEditor
-            key={JSON.stringify(squad.description ?? '')}
-            initialState={squad.description}
-            placeholder="Напишіть опис загону..."
-            maxCharacters={2000}
-            disabled={isSaving}
-            submitLabel="Зберегти опис"
-            clearOnSubmit={false}
-            onSubmit={handleChangeDescription}
-          />
-        </div>
+          <section>
+            <h3 className="mb-3 text-xl font-bold">Опис загону</h3>
+            <MessageEditor
+              key={JSON.stringify(squad.description ?? '')}
+              initialState={squad.description}
+              placeholder="Напишіть опис загону..."
+              maxCharacters={2000}
+              disabled={isSaving}
+              submitLabel="Зберегти опис"
+              clearOnSubmit={false}
+              onSubmit={handleChangeDescription}
+            />
+          </section>
 
-        <div className="rounded-lg border border-white/10 bg-black/30 p-3">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
-            Соціальні мережі загону
-          </div>
-          <ChangeSocials socials={squad} isLoading={isSaving} onChange={handleChangeSocials} />
-        </div>
-
-        <div className="flex justify-end">
-          <Button type="button" disabled={isSaving || !isValid} onClick={handleSubmit}>
-            {isSaving && <LoaderIcon className="size-4 animate-spin" />}
-            Зберегти зміни
-          </Button>
+          <section>
+            <h3 className="mb-3 text-xl font-bold">Соціальні мережі загону</h3>
+            <SocialsForm socials={squad} isLoading={isSaving} onChange={handleChangeSocials} />
+          </section>
         </div>
       </div>
     </>

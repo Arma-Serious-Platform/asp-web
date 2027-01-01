@@ -1,20 +1,13 @@
 'use client';
 
-import { AchievementOptionContent } from '@/entities/achievement';
-import { Achievement } from '@/shared/sdk/types';
-import { Button } from '@/shared/ui/atoms/button';
-import { Select } from '@/shared/ui/atoms/select';
-import {
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from '@/shared/ui/organisms/drawer';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { FC, PropsWithChildren, useEffect, useMemo, useState } from 'react';
+
+import { AchievementOptionContent } from '@/entities/achievement';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
+import { Achievement } from '@/shared/sdk/types';
+import { Select } from '@/shared/ui/atoms/select';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
 import { ManageUserAchievementsState } from '../state/manage-user-achievements.state';
 
 const areStringArraysEqual = (a: string[], b: string[]) => {
@@ -24,12 +17,10 @@ const areStringArraysEqual = (a: string[], b: string[]) => {
   return sortedA.every((value, index) => value === sortedB[index]);
 };
 
-const ManageUserAchievementsModal: FC<
-  PropsWithChildren<{
-    model: ManageUserAchievementsState;
-    onSuccess?: (userId: string, achievements: Achievement[]) => void;
-  }>
-> = observer(({ model, children, onSuccess }) => {
+const ManageUserAchievementsModal: FC<{
+  model: ManageUserAchievementsState;
+  onSuccess?: (userId: string, achievements: Achievement[]) => void;
+}> = observer(({ model, onSuccess }) => {
   const [draftIds, setDraftIds] = useState<string[]>([]);
   const user = model.user;
   const open = model.visibility.isOpen;
@@ -77,41 +68,30 @@ const ManageUserAchievementsModal: FC<
   const isBusy = model.loader.isLoading || model.catalogLoader.isLoading;
 
   return (
-    <Drawer open={open} onOpenChange={handleOpenChange}>
-      {children && <DrawerTrigger asChild>{children}</DrawerTrigger>}
-      <DrawerContent>
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
-          <DrawerHeader>
-            <DrawerTitle>
-              Нагороди гравця <span className="text-primary">{user.nickname}</span>
-            </DrawerTitle>
-          </DrawerHeader>
-
-          <DrawerBody>
-            <Select
-              multiple
-              closeOnSelect={false}
-              value={draftIds}
-              onChange={value => setDraftIds(value)}
-              options={options}
-              placeholder="Оберіть нагороди"
-              localSearch
-              isLoading={model.catalogLoader.isLoading}
-              disabled={isBusy || options.length === 0}
-            />
-          </DrawerBody>
-
-          <DrawerFooter className="border-t border-white/10 pt-4 sm:flex-row sm:justify-end sm:gap-2">
-            <Button variant="outline" onClick={() => model.visibility.close()}>
-              Скасувати
-            </Button>
-            <Button disabled={unchanged || isBusy} onClick={handleConfirm}>
-              Зберегти
-            </Button>
-          </DrawerFooter>
-        </div>
-      </DrawerContent>
-    </Drawer>
+    <FormDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      className="max-w-130"
+      title="Нагороди гравця"
+      submitLabel="Зберегти"
+      isLoading={model.loader.isLoading}
+      disabled={unchanged || isBusy}
+      onSubmit={handleConfirm}>
+      <PlayerSubject user={user} />
+      <Select
+        multiple
+        canReset
+        localSearch
+        closeOnSelect={false}
+        label="Нагороди"
+        placeholder="Оберіть нагороди"
+        value={draftIds}
+        onChange={setDraftIds}
+        options={options}
+        isLoading={model.catalogLoader.isLoading}
+        disabled={isBusy || options.length === 0}
+      />
+    </FormDialog>
   );
 });
 

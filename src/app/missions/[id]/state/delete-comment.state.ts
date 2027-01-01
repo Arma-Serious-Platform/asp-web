@@ -2,6 +2,8 @@ import { Loader } from '@/shared/state/loader';
 import { Visibility } from '@/shared/state/visibility';
 import { makeAutoObservable } from 'mobx';
 
+import { CommentViewModel } from '@/entities/comment/types';
+
 export class DeleteMissionCommentState {
   constructor() {
     makeAutoObservable(this);
@@ -10,6 +12,6 @@ export class DeleteMissionCommentState {
   loader = new Loader();
 
   visibility = new Visibility<{
-    comment: { id: string };
+    comment: Pick<CommentViewModel, 'id'> & Partial<CommentViewModel>;
   }>();
 }

@@ -28,6 +28,8 @@ import {
   LoaderIcon,
 } from 'lucide-react';
 import { Button } from '@/shared/ui/atoms/button';
+import { Input } from '@/shared/ui/atoms/input';
+import { DialogNote } from '@/shared/ui/organisms/confirm-dialog';
 import { cn } from '@/shared/utils/cn';
 import { Popover } from '@/shared/ui/moleculas/popover';
 import {
@@ -171,15 +173,12 @@ export function ToolbarPlugin({
     setLinkOpen(false);
   };
 
+  const youtubeId = extractYouTubeVideoId(youtubeUrl);
+
   const insertYouTube = () => {
-    if (disabled) return;
-    const videoId = extractYouTubeVideoId(youtubeUrl);
-    if (!videoId) {
-      setYoutubeUrl('');
-      return;
-    }
+    if (disabled || !youtubeId) return;
     editor.update(() => {
-      const node = $createYouTubeEmbedNode(videoId);
+      const node = $createYouTubeEmbedNode(youtubeId);
       const paragraph = $createParagraphNode();
       $insertNodes([node, paragraph]);
     });
@@ -215,23 +214,23 @@ export function ToolbarPlugin({
   return (
     <div
       className={cn(
-        'flex items-center gap-0.5 border-b border-white/10 bg-black/40 px-2 py-1',
+        'flex flex-wrap items-center gap-0.5 border-b border-white/10 bg-black/40 px-2 py-1 in-data-window:border-transparent in-data-window:bg-transparent in-data-window:pr-25',
         disabled && 'pointer-events-none opacity-50',
       )}>
       <FormatButton
-        format="bold"
+        label="Жирний"
         active={activeFormats.has('bold')}
         onPress={() => applyFormat('bold')}
         icon={<BoldIcon className="size-4" />}
       />
       <FormatButton
-        format="italic"
+        label="Курсив"
         active={activeFormats.has('italic')}
         onPress={() => applyFormat('italic')}
         icon={<ItalicIcon className="size-4" />}
       />
       <FormatButton
-        format="underline"
+        label="Підкреслений"
         active={activeFormats.has('underline')}
         onPress={() => applyFormat('underline')}
         icon={<UnderlineIcon className="size-4" />}
@@ -240,15 +239,9 @@ export function ToolbarPlugin({
       {allowLists && (
         <>
           <div className="mx-1 w-px self-stretch bg-white/10" aria-hidden />
+          <FormatButton label="Список" onPress={insertUnorderedList} icon={<ListIcon className="size-4" />} />
           <FormatButton
-            format="unordered list"
-            active={false}
-            onPress={insertUnorderedList}
-            icon={<ListIcon className="size-4" />}
-          />
-          <FormatButton
-            format="ordered list"
-            active={false}
+            label="Нумерований список"
             onPress={insertOrderedList}
             icon={<ListOrderedIcon className="size-4" />}
           />
@@ -262,56 +255,65 @@ export function ToolbarPlugin({
           <Popover
             open={linkOpen}
             onChange={setLinkOpen}
+            title="Посилання"
             trigger={
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="size-8 shrink-0"
-                aria-label="Insert link"
-                title="Insert link">
+                aria-label="Посилання"
+                title="Посилання">
                 <LinkIcon className="size-4" />
               </Button>
             }
-            className="w-64">
-            <label className="text-muted-foreground mb-1 block text-xs">URL</label>
-            <input
-              type="url"
-              value={linkUrl}
-              onChange={e => setLinkUrl(e.target.value)}
-              placeholder="https://..."
-              className="border-border bg-background placeholder:text-muted-foreground w-full rounded-md border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-lime-500"
-              onKeyDown={e => e.key === 'Enter' && applyLink()}
-            />
-            <p className="text-muted-foreground mt-1 text-xs">Select text first, then add link.</p>
-            <Button type="button" size="sm" className="mt-2 w-full" onClick={applyLink}>
-              Apply link
-            </Button>
+            className="w-80 p-3.5">
+            <div className="grid gap-2.5">
+              <Input
+                type="url"
+                inputMode="url"
+                label="Адреса"
+                placeholder="https://"
+                autoComplete="off"
+                value={linkUrl}
+                onChange={event => setLinkUrl(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  applyLink();
+                }}
+              />
+              <DialogNote>Спершу виділіть текст, який стане посиланням.</DialogNote>
+              <Button type="button" size="md" disabled={!linkUrl.trim()} onClick={applyLink}>
+                Додати посилання
+              </Button>
+            </div>
           </Popover>
 
           <Popover
             open={emojiOpen}
             onChange={setEmojiOpen}
+            title="Емодзі"
             trigger={
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="size-8 shrink-0"
-                aria-label="Insert emoji"
-                title="Insert emoji">
+                aria-label="Емодзі"
+                title="Емодзі">
                 <SmileIcon className="size-4" />
               </Button>
             }
-            className="w-56 p-1">
+            className="w-65">
             <div className="grid grid-cols-5 gap-0.5">
               {EMOJI_GRID.map(emoji => (
                 <button
                   key={emoji}
                   type="button"
-                  className="hover:bg-white/10 rounded p-1 text-lg leading-none transition-colors"
+                  className="grid h-12 cursor-pointer place-items-center rounded-lg text-2xl leading-none transition-colors outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-lime-500 focus-visible:ring-inset in-data-sheet:h-13.5"
                   onClick={() => insertEmoji(emoji)}
-                  aria-label={`Insert ${emoji}`}>
+                  aria-label={`Вставити ${emoji}`}>
                   {emoji}
                 </button>
               ))}
@@ -325,30 +327,35 @@ export function ToolbarPlugin({
                 variant="ghost"
                 size="icon"
                 className="size-8 shrink-0"
-                aria-label="Вставте посилання на YouTube відео"
-                title="Вставте посилання на YouTube відео">
+                aria-label="Додати відео"
+                title="Додати відео">
                 <VideoIcon className="size-4" />
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent aria-describedby={undefined} className="max-w-115">
               <DialogHeader>
-                <DialogTitle>Додайте YouTube посилання</DialogTitle>
+                <DialogTitle>Додати відео</DialogTitle>
               </DialogHeader>
-              <div>
-                <label className="text-muted-foreground mb-1 block text-sm">Посилання на YouTube відео</label>
-                <input
-                  type="url"
-                  value={youtubeUrl}
-                  onChange={e => setYoutubeUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  className="border-border bg-background placeholder:text-muted-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-lime-500"
-                />
-              </div>
+              <Input
+                type="url"
+                inputMode="url"
+                label="Посилання на YouTube"
+                placeholder="https://www.youtube.com/watch?v=..."
+                autoComplete="off"
+                value={youtubeUrl}
+                error={youtubeUrl.trim() && !youtubeId ? 'Це не схоже на посилання на відео YouTube' : undefined}
+                onChange={event => setYoutubeUrl(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  insertYouTube();
+                }}
+              />
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setYoutubeOpen(false)}>
+                <Button type="button" variant="soft" onClick={() => setYoutubeOpen(false)}>
                   Скасувати
                 </Button>
-                <Button type="button" onClick={insertYouTube} disabled={!extractYouTubeVideoId(youtubeUrl)}>
+                <Button type="button" disabled={!youtubeId} onClick={insertYouTube}>
                   Додати відео
                 </Button>
               </DialogFooter>
@@ -373,11 +380,7 @@ export function ToolbarPlugin({
                 title="Додати зображення"
                 disabled={isUploadingImage}
                 onClick={() => imageInputRef.current?.click()}>
-                {isUploadingImage ? (
-                  <LoaderIcon className="size-4 animate-spin" />
-                ) : (
-                  <ImageIcon className="size-4" />
-                )}
+                {isUploadingImage ? <LoaderIcon className="size-4 animate-spin" /> : <ImageIcon className="size-4" />}
               </Button>
             </>
           )}
@@ -395,13 +398,13 @@ export function ToolbarPlugin({
 }
 
 function FormatButton({
-  format,
+  label,
   active,
   onPress,
   icon,
 }: {
-  format: string;
-  active: boolean;
+  label: string;
+  active?: boolean;
   onPress: () => void;
   icon: React.ReactNode;
 }) {
@@ -415,8 +418,9 @@ function FormatButton({
         e.preventDefault();
         onPress();
       }}
-      aria-label={format}
-      title={format}>
+      aria-label={label}
+      aria-pressed={active}
+      title={label}>
       {icon}
     </Button>
   );

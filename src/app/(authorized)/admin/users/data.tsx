@@ -1,103 +1,80 @@
-import { UserModel } from '@/entities/user/user.model';
-import { UserNicknameText, UserRoleText, UserStatusText } from '@/entities/user/ui/user-text';
-
-import { UserRole, UserStatus, SideType } from '@/shared/sdk/types';
-
-import { Button } from '@/shared/ui/atoms/button';
 import { ColumnDef } from '@tanstack/react-table';
-import { MoreHorizontalIcon } from 'lucide-react';
-import { usersPageState } from './state/users-page.state';
+import dayjs from 'dayjs';
 import { observer } from 'mobx-react-lite';
-import { session } from '@/entities/session/session.state';
-import { Popover } from '@/shared/ui/moleculas/popover';
-import {
-  UserAdminActionsButtons,
-  getUserAdminActionsAvailability,
-  hasAnyUserAdminAction,
-} from '@/app/(authorized)/admin/users';
+
+import { UserAdminActionsMenu } from '@/app/(authorized)/admin/users';
+import { UserModel } from '@/entities/user/user.model';
+import { UserNicknameText, UserRoleText } from '@/entities/user/ui/user-text';
+import { SideType, UserRole, UserStatus } from '@/shared/sdk/types';
+import { StatusDot } from '../ui/status-dot';
+import { usersPageState } from './state/users-page.state';
+import { UserWarningsCount } from './ui/user-warnings-count';
+
+const STATUS_TONES = {
+  [UserStatus.ACTIVE]: 'success',
+  [UserStatus.INVITED]: 'neutral',
+  [UserStatus.BANNED]: 'danger',
+} as const;
+
+const UserStatusCell = observer(({ user }: { user: UserModel }) => {
+  const { status, bannedUntil } = user.data;
+  const banEnd = bannedUntil ? `до ${dayjs(bannedUntil).format('DD.MM.YYYY HH:mm')}` : 'назавжди';
+
+  return (
+    <StatusDot tone={STATUS_TONES[status as UserStatus]}>
+      {UserModel.getStatusText(status as UserStatus)}
+      {status === UserStatus.BANNED && ` ${banEnd}`}
+    </StatusDot>
+  );
+});
+
+export const STEAM_ID_COLUMN = 'steamId';
 
 export const columns: ColumnDef<UserModel>[] = [
   {
-    accessorKey: 'nickname',
-    header: () => <div>Позивний</div>,
-    cell: ({ row }) => {
-      return (
-        <div>
-          <UserNicknameText
-            link
-            user={row.original.data}
-            sideType={(row.original.data.squad?.side as { type?: SideType } | undefined)?.type}
-          />
-        </div>
-      );
-    },
+    id: 'nickname',
+    header: 'Позивний',
+    meta: { width: 'minmax(0,1.15fr)' },
+    cell: ({ row }) => (
+      <UserNicknameText
+        link
+        user={row.original.data}
+        sideType={(row.original.data.squad?.side as { type?: SideType } | undefined)?.type}
+      />
+    ),
   },
   {
-    accessorKey: 'roles',
-    header: () => <div>Ролі</div>,
-    cell: ({ row }) => {
-      return (
-        <div>
-          <UserRoleText roles={row.original.data.roles as UserRole[]} />
-        </div>
-      );
-    },
+    id: 'roles',
+    header: 'Ролі',
+    meta: { width: 'minmax(0,1.1fr)' },
+    cell: ({ row }) => <UserRoleText roles={row.original.data.roles as UserRole[]} />,
   },
   {
-    accessorKey: 'status',
-    header: () => <div>Статус</div>,
-    cell: observer(({ row }) => {
-      return (
-        <div>
-          <UserStatusText
-            status={row.original.data.status as UserStatus}
-            bannedUntil={row.original.data.bannedUntil as Date | null}
-          />
-        </div>
-      );
-    }),
+    id: 'status',
+    header: 'Статус',
+    meta: { width: 'minmax(0,1.6fr)' },
+    cell: ({ row }) => <UserStatusCell user={row.original} />,
   },
   {
-    accessorKey: 'warnings',
-    header: () => <div>Попередження</div>,
-    cell: ({ row }) => {
-      return <div>{row.original.data._count?.warnings ?? 0}</div>;
-    },
+    id: 'warnings',
+    header: 'Попередження',
+    meta: { width: '7.375rem' },
+    cell: ({ row }) => <UserWarningsCount user={row.original.data} model={usersPageState.adminActions} />,
   },
   {
-    accessorKey: 'steamUUID',
-    header: observer(() => {
-      if (!session.canSeeSensitiveUsersData) return null;
-
-      return <div>STEAM ID</div>;
-    }),
-    cell: observer(({ row }) => {
-      if (!session.canSeeSensitiveUsersData) return null;
-
-      return <div>{row.original.data.steamId || ''}</div>;
-    }),
+    id: STEAM_ID_COLUMN,
+    header: 'Steam ID',
+    meta: { width: '10.5rem', label: 'Steam ID' },
+    cell: ({ row }) =>
+      row.original.data.steamId ? (
+        <span className="font-mono text-[0.9375rem] text-zinc-300">{row.original.data.steamId}</span>
+      ) : (
+        <span className="text-zinc-400">—</span>
+      ),
   },
   {
-    accessorKey: 'actions',
-    header: () => <div className="text-center">Дії</div>,
-    cell: observer(({ row }) => {
-      if (!hasAnyUserAdminAction(getUserAdminActionsAvailability(row.original.data))) {
-        return null;
-      }
-
-      return (
-        <div className="w-full flex gap-2 justify-center">
-          <Popover
-            className="w-fit"
-            trigger={
-              <Button size="icon" variant="secondary">
-                <MoreHorizontalIcon className="w-4 h-4" />
-              </Button>
-            }>
-            <UserAdminActionsButtons user={row.original.data} model={usersPageState.adminActions} className="w-fit" />
-          </Popover>
-        </div>
-      );
-    }),
+    id: 'actions',
+    meta: { width: '2.5rem' },
+    cell: ({ row }) => <UserAdminActionsMenu user={row.original.data} model={usersPageState.adminActions} />,
   },
 ];

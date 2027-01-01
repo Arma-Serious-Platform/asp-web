@@ -2,28 +2,28 @@ import { cn } from '@/shared/utils/cn';
 import Image from 'next/image';
 import { FC } from 'react';
 
-const socials = [
-  {
+export const SOCIAL_LINKS = {
+  discord: {
     href: 'https://discord.gg/DcWXHAR5XV',
     src: '/images/social/discord.svg',
     alt: 'Discord',
   },
-  {
+  tiktok: {
     href: 'https://www.tiktok.com/@virtual_tactical_games',
     src: '/images/social/tiktok.svg',
     alt: 'TikTok',
   },
-  {
+  youtube: {
     href: 'https://www.youtube.com/@vtgarmaua',
     src: '/images/social/youtube.svg',
     alt: 'YouTube',
   },
-  {
+  telegram: {
     href: 'https://t.me/virtual_tactical_games',
     src: '/images/social/telegram.svg',
     alt: 'Telegram',
   },
-];
+};
 
 const Social: FC<{
   className?: string;
@@ -31,7 +31,7 @@ const Social: FC<{
 }> = ({ className, iconClassName = 'size-6' }) => {
   return (
     <div className={cn('flex gap-6', className)}>
-      {socials.map(social => (
+      {Object.values(SOCIAL_LINKS).map(social => (
         <a
           key={social.alt}
           href={social.href}

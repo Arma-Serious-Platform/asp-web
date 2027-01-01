@@ -23,25 +23,26 @@ export const NotificationPreferences = observer(() => {
   }
 
   return (
-    <div className="rounded-md border border-white/10 bg-black/40 p-3">
-      <div className="flex flex-col gap-3">
-        {ALL_NOTIFICATION_GROUPS.map(group => {
-          const pref = preferences.find(item => item.group === group);
-          const enabled = pref?.enabled ?? true;
+    <div className="grid grid-cols-2 gap-x-6 md:grid-cols-1 lg:grid-cols-2 lg:gap-x-8">
+      {ALL_NOTIFICATION_GROUPS.map(group => {
+        const pref = preferences.find(item => item.group === group);
+        const enabled = pref?.enabled ?? true;
 
-          return (
-            <label key={group} className="flex items-center gap-3 text-sm text-zinc-200">
-              <Switch
-                checked={enabled}
-                onCheckedChange={checked => {
-                  void notificationsState.setPreferenceEnabled(group, checked);
-                }}
-              />
-              <span>{NOTIFICATION_GROUP_LABELS[group]}</span>
-            </label>
-          );
-        })}
-      </div>
+        return (
+          <label
+            key={group}
+            className="flex min-h-11 sm:min-h-9 cursor-pointer items-center justify-between gap-3 leading-tight">
+            <span>{NOTIFICATION_GROUP_LABELS[group]}</span>
+            <Switch
+              className="mr-1 scale-125"
+              checked={enabled}
+              onCheckedChange={checked => {
+                void notificationsState.setPreferenceEnabled(group, checked);
+              }}
+            />
+          </label>
+        );
+      })}
     </div>
   );
 });

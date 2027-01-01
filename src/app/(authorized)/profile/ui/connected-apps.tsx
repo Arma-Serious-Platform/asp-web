@@ -10,7 +10,9 @@ import { SSO_SCOPES, sortScopes } from '@/entities/sso/scopes';
 import { AppTile } from '@/entities/sso/ui/app-tile';
 import type { ConnectedApp } from '@/shared/sdk/sso/sso.api';
 import { Button } from '@/shared/ui/atoms/button';
+import { cn } from '@/shared/utils/cn';
 import { connectedAppsState, ConnectedAppsState } from '../state/connected-apps.state';
+import { SOFT_BUTTON_CLASS_NAME } from '@/shared/ui/design-system';
 
 const formatDate = (value: string) => dayjs(value).format('DD.MM.YYYY HH:mm');
 
@@ -21,47 +23,40 @@ const ConnectedAppItem: FC<{
 }> = ({ app, isRevoking, onRevoke }) => {
   const meta = [app.domain, `останній вхід ${formatDate(app.lastUsedAt)}`, `дозволено ${formatDate(app.grantedAt)}`]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md border border-white/10 bg-white/[0.03] p-3">
+    <li className="flex flex-wrap items-center gap-4 border-b border-white/10 py-3 sm:py-2 first:pt-0 last:border-0 last:pb-0">
       <AppTile name={app.name} vtg={app.firstParty} size="md" />
 
-      <div className="flex min-w-0 flex-[999_1_240px] flex-col gap-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="truncate text-sm font-medium text-zinc-100">{app.name}</span>
-          {app.firstParty ? (
-            <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.12em] text-primary uppercase">
-              Офіційний
-            </span>
-          ) : (
-            <span className="shrink-0 rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.12em] text-zinc-300 uppercase">
-              Сторонній
-            </span>
-          )}
-        </div>
-        <p className="break-all text-[11px] text-zinc-400">{meta}</p>
+      <div className="min-w-0 flex-[999_1_200px]">
+        <p className="leading-snug font-semibold wrap-anywhere">
+          {app.name}
+          <span className={cn('ml-2 font-normal', app.firstParty ? 'text-lime-300' : 'text-zinc-400')}>
+            {app.firstParty ? 'Офіційний' : 'Сторонній'}
+          </span>
+        </p>
+        <p className="text-[15px] leading-snug wrap-anywhere text-zinc-400">{meta}</p>
         {app.scopes.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {sortScopes(app.scopes).map(scope => (
-              <span key={scope} className="rounded bg-white/6 px-1.5 py-0.5 text-[11px] text-zinc-300">
-                {SSO_SCOPES[scope].short}
-              </span>
-            ))}
-          </div>
+          <p className="text-[15px] leading-snug text-zinc-400">
+            Має доступ:{' '}
+            {sortScopes(app.scopes)
+              .map(scope => SSO_SCOPES[scope].short)
+              .join(', ')}
+          </p>
         )}
       </div>
 
       <Button
         type="button"
-        size="sm"
-        variant="ghost"
-        className="shrink-0 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+        variant="secondary"
+        className={SOFT_BUTTON_CLASS_NAME}
         disabled={isRevoking}
+        aria-label={`Відкликати доступ: ${app.name}`}
         onClick={() => onRevoke(app)}>
-        {isRevoking ? <LoaderIcon className="size-4 animate-spin" /> : 'Відкликати доступ'}
+        {isRevoking ? <LoaderIcon className="size-4 animate-spin" /> : 'Відкликати'}
       </Button>
-    </div>
+    </li>
   );
 };
 
@@ -96,7 +91,7 @@ const ConnectedApps: FC<{
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <ul>
       {model.apps.map(app => (
         <ConnectedAppItem
           key={app.clientId}
@@ -105,7 +100,7 @@ const ConnectedApps: FC<{
           onRevoke={handleRevoke}
         />
       ))}
-    </div>
+    </ul>
   );
 });
 

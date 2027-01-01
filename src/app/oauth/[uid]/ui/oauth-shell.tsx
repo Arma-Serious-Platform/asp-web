@@ -1,67 +1,58 @@
-import classNames from 'classnames';
 import { ArrowLeftRightIcon } from 'lucide-react';
 import Image from 'next/image';
-import { FC, ReactNode } from 'react';
+import { FC, PropsWithChildren, ReactNode } from 'react';
 
+import { AUTH_MAIN_CLASS_NAME } from '@/app/auth/ui/auth-card';
 import { AppTile } from '@/entities/sso/ui/app-tile';
 import type { SsoClient } from '@/shared/sdk/sso/sso.api';
+import { cn } from '@/shared/utils/cn';
 
 /** The bare page around the sign-in card: no site navigation to wander off to. */
 export const OauthShell: FC<{ children: ReactNode; footer?: ReactNode }> = ({ children, footer }) => (
-  <div className="flex min-h-screen flex-col text-white">
-    <header className="flex items-center gap-3 px-8 py-5">
-      <Image src="/images/logo.webp" alt="" width={40} height={40} />
-      <span className="text-lg font-bold tracking-[0.02em]">Virtual Tactical Games</span>
+  <div className="relative isolate flex min-h-dvh flex-col text-white">
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-black/45" />
+    <header className="flex items-center gap-3 px-4 py-3.5 sm:px-6">
+      <Image src="/images/logo.webp" alt="" width={42} height={42} />
+      <span className="text-lg font-bold">Virtual Tactical Games</span>
     </header>
-    <main className="flex flex-1 items-center justify-center px-4 pt-4 pb-10">{children}</main>
-    {footer && <footer className="flex justify-center px-4 pb-7">{footer}</footer>}
+    <main className={cn(AUTH_MAIN_CLASS_NAME, 'pt-2.5')}>
+      {children}
+      {footer && <div className="mt-3.5">{footer}</div>}
+    </main>
   </div>
 );
 
-export const OauthCard: FC<{ children: ReactNode; wide?: boolean; className?: string }> = ({
-  children,
-  wide = false,
-  className,
-}) => (
-  <section
-    className={classNames(
-      'paper flex w-full flex-col gap-5 p-6 sm:p-8',
-      wide ? 'max-w-[480px]' : 'max-w-[440px]',
-      className,
-    )}>
-    {children}
-  </section>
-);
-
 /** The app and VTG side by side. */
-export const AppAndVtgTiles: FC<{ client: SsoClient }> = ({ client }) => (
-  <div className="flex items-center justify-center gap-3.5">
+const AppAndVtgTiles: FC<{ client: SsoClient }> = ({ client }) => (
+  <div className="mb-3.5 flex items-center gap-3">
     <AppTile name={client.name} vtg={client.firstParty} />
-    <ArrowLeftRightIcon aria-hidden className="size-5.5 text-zinc-400" />
+    <ArrowLeftRightIcon aria-hidden className="size-5 text-zinc-400" />
     <AppTile name="VTG" vtg />
   </div>
 );
 
-export const OauthButton: FC<{
-  children: ReactNode;
-  variant?: 'primary' | 'secondary';
-  type?: 'button' | 'submit';
-  disabled?: boolean;
-  onClick?: () => void;
-  className?: string;
-}> = ({ children, variant = 'primary', type = 'button', disabled, onClick, className }) => (
-  <button
-    type={type}
-    disabled={disabled}
-    onClick={onClick}
-    className={classNames(
-      'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-base transition-colors disabled:pointer-events-none disabled:opacity-50',
-      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black',
-      variant === 'primary'
-        ? 'border-lime-600 bg-lime-700 font-semibold text-white hover:bg-lime-600'
-        : 'border-neutral-600 bg-neutral-800 font-medium text-zinc-100 hover:bg-neutral-700',
-      className,
-    )}>
-    {children}
-  </button>
+/** Ліва частина картки: який додаток і чого він хоче. */
+export const OauthAppPanel: FC<
+  PropsWithChildren<{ client: SsoClient; title: string; text?: ReactNode; isHeading?: boolean }>
+> = ({ client, title, text, isHeading = true, children }) => {
+  const Title = isHeading ? 'h1' : 'p';
+
+  return (
+    <aside className="flex min-w-0 flex-col bg-linear-to-b from-white/7 to-white/2 px-4 py-5 max-lg:rounded-2xl sm:px-8 lg:justify-center lg:border-r lg:border-white/8 lg:py-8.5">
+      <AppAndVtgTiles client={client} />
+      <Title className="text-[1.6875rem] leading-[1.12] font-extrabold tracking-tight text-balance wrap-anywhere sm:text-[1.75rem] sm:leading-[1.12]">
+        {title}
+      </Title>
+      {text && <p className="mt-1.5 leading-[1.45] wrap-anywhere text-zinc-300">{text}</p>}
+      {children}
+    </aside>
+  );
+};
+
+/** Пояснення зі значком під назвою додатка. */
+export const OauthPanelNote: FC<{ icon: ReactNode; children: ReactNode }> = ({ icon, children }) => (
+  <p className="mt-3.5 grid grid-cols-[auto_minmax(0,1fr)] gap-2.5 text-[15.5px] leading-[1.4] text-zinc-300 [&_b]:font-semibold [&_b]:text-white [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:text-lime-400">
+    {icon}
+    <span className="wrap-anywhere">{children}</span>
+  </p>
 );

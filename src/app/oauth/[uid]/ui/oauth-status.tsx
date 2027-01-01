@@ -1,15 +1,11 @@
-import { BanIcon, LoaderIcon, TriangleAlertIcon } from 'lucide-react';
+import { BanIcon, TriangleAlertIcon } from 'lucide-react';
 import { FC } from 'react';
 
+import { AuthCard, AuthText, AuthTitle } from '@/app/auth/ui/auth-card';
+import { AUTH_BUTTON_CLASS_NAME, AuthActions } from '@/app/auth/ui/auth-controls';
+import { ResultIcon } from '@/app/auth/ui/auth-notice';
 import { ROUTES } from '@/shared/config/routes';
-import { OauthButton, OauthCard } from './oauth-shell';
-
-export const OauthLoading: FC<{ label: string }> = ({ label }) => (
-  <OauthCard className="items-center py-10 text-center">
-    <LoaderIcon aria-hidden className="size-6 animate-spin text-lime-400" />
-    <p className="text-[15px] text-zinc-300">{label}</p>
-  </OauthCard>
-);
+import { Button } from '@/shared/ui/atoms/button';
 
 /** Screen 5: a permanently banned account counts as deleted. */
 export const OauthBlocked: FC<{ appName?: string; disabled: boolean; onReturn: () => void }> = ({
@@ -17,41 +13,54 @@ export const OauthBlocked: FC<{ appName?: string; disabled: boolean; onReturn: (
   disabled,
   onReturn,
 }) => (
-  <OauthCard className="items-center text-center">
-    <div className="flex size-14 items-center justify-center rounded-full border border-red-400/60 bg-red-600/16">
-      <BanIcon aria-hidden className="size-6.5 text-red-300" />
-    </div>
-    <h1 className="text-[26px] font-bold">Вхід неможливий</h1>
-    <p className="text-[15px] leading-normal text-zinc-300">
-      Цей акаунт заблоковано назавжди і він вважається видаленим. Вхід на VTG і в підключені додатки недоступний.
-    </p>
-    {appName && <p className="text-sm text-zinc-400">{appName} не отримає жодних даних про акаунт.</p>}
+  <AuthCard>
+    <ResultIcon tone="danger">
+      <BanIcon />
+    </ResultIcon>
+    <AuthTitle>Вхід неможливий</AuthTitle>
+    <AuthText>
+      Цей акаунт заблоковано назавжди, і він вважається видаленим. Вхід на VTG і в підключені додатки недоступний.
+    </AuthText>
     {appName && (
-      <OauthButton variant="secondary" className="w-full" disabled={disabled} onClick={onReturn}>
-        Повернутися до {appName}
-      </OauthButton>
+      <>
+        <p className="mt-3 text-[15px] leading-[1.4] wrap-anywhere text-zinc-300">
+          {appName} не отримає жодних даних про акаунт.
+        </p>
+        <AuthActions>
+          <Button
+            size="md"
+            variant="soft"
+            className={`${AUTH_BUTTON_CLASS_NAME} h-auto min-h-11.5 py-2 whitespace-normal sm:h-auto`}
+            disabled={disabled}
+            onClick={onReturn}>
+            Повернутися до {appName}
+          </Button>
+        </AuthActions>
+      </>
     )}
-  </OauthCard>
+  </AuthCard>
 );
 
 /** Screen 6: the login request is unknown or has expired. */
 export const OauthError: FC<{ code: string }> = ({ code }) => (
-  <OauthCard className="items-center text-center">
-    <div className="flex size-14 items-center justify-center rounded-full border border-amber-500/55 bg-amber-600/14">
-      <TriangleAlertIcon aria-hidden className="size-6.5 text-amber-400" />
-    </div>
-    <h1 className="text-[26px] font-bold">Не вдалося обробити запит на вхід</h1>
-    <p className="text-[15px] leading-normal text-zinc-300">
+  <AuthCard>
+    <ResultIcon tone="warning">
+      <TriangleAlertIcon />
+    </ResultIcon>
+    <AuthTitle>Не вдалося обробити запит на вхід</AuthTitle>
+    <AuthText>
       Посилання для входу недійсне або застаріло. Поверніться на сайт, з якого прийшли, і спробуйте ще раз.
+    </AuthText>
+    <p className="mt-3 text-[15px] leading-[1.4] text-zinc-300">
+      Якщо помилка повторюється, повідомте адміністрацію цього сайту.
     </p>
-    <p className="text-sm text-zinc-400">Якщо помилка повторюється, повідомте адміністрацію цього сайту.</p>
-    <div className="w-full rounded-md border border-white/8 bg-black/50 px-3 py-2.5 text-left font-mono text-[13px] text-zinc-400">
+    <p className="mt-4 rounded-lg bg-black/35 px-3.5 py-2.5 text-[15px] wrap-anywhere text-zinc-300">
       Код помилки: {code}
-    </div>
-    <a
-      href={ROUTES.home}
-      className="inline-flex h-11 w-full items-center justify-center rounded-md border border-lime-600 bg-lime-700 text-base font-semibold text-white hover:bg-lime-600 hover:text-white">
-      На головну VTG
-    </a>
-  </OauthCard>
+    </p>
+    <AuthActions>
+      <Button asChild size="md" className={AUTH_BUTTON_CLASS_NAME}>
+        <a href={ROUTES.home}>На головну VTG</a>
+      </Button>
+    </AuthActions>
+  </AuthCard>
 );

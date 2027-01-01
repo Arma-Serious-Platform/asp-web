@@ -151,7 +151,7 @@ function InnerEditor({
         className="shrink-0 ml-auto"
         onClick={handleSubmit}
         disabled={disabled}
-        aria-label="Send">
+        aria-label={submitLabel}>
         {submitLabel}
         <SendHorizontalIcon className="size-4" />
       </Button>
@@ -215,7 +215,10 @@ export function MessageEditor({
 
   return (
     <div
-      className={cn('flex w-full flex-col overflow-hidden rounded-lg border border-white/10 bg-black/40', className)}>
+      className={cn(
+        'relative flex w-full flex-col overflow-hidden rounded-lg border border-white/10 bg-black/40 in-data-window:rounded-[10px] in-data-window:border-transparent in-data-window:bg-white/8 in-data-window:focus-within:ring-2 in-data-window:focus-within:ring-lime-500',
+        className,
+      )}>
       <LexicalComposer initialConfig={initialConfig}>
         <EditablePlugin editable={!disabled} />
         <RichTextBehaviorPlugin />
@@ -234,14 +237,16 @@ export function MessageEditor({
               <ContentEditable
                 aria-placeholder={placeholder}
                 className={cn(
-                  'min-h-[80px] w-full resize-none overflow-auto px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5',
+                  'min-h-[80px] w-full resize-none overflow-auto px-3 py-2 text-sm text-zinc-100 outline-none in-data-window:min-h-28 in-data-window:text-base placeholder:text-zinc-500 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5',
                   disabled && 'cursor-not-allowed opacity-70',
                 )}
                 placeholder={null}
               />
             }
             placeholder={
-              <div className="pointer-events-none absolute left-3 top-2 text-sm text-zinc-500">{placeholder}</div>
+              <div className="pointer-events-none absolute left-3 top-2 text-sm text-zinc-500 in-data-window:text-base in-data-window:text-zinc-400">
+                {placeholder}
+              </div>
             }
             ErrorBoundary={LexicalErrorBoundary}
           />
@@ -254,12 +259,12 @@ export function MessageEditor({
           renderer={({ remainingCharacters }) => (
             <div
               className={cn(
-                'px-2 py-0.5 text-right text-xs',
+                'px-2 py-0.5 text-right text-xs in-data-window:absolute in-data-window:top-2 in-data-window:right-2 in-data-window:text-[0.9375rem]',
                 remainingCharacters < 0
                   ? 'text-red-400'
                   : remainingCharacters <= 20
                     ? 'text-amber-400'
-                    : 'text-zinc-500',
+                    : 'text-zinc-500 in-data-window:text-zinc-400',
               )}>
               {remainingCharacters < 0 ? `${remainingCharacters}` : `${remainingCharacters} / ${maxCharacters}`}
             </div>

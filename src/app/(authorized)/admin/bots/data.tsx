@@ -1,109 +1,96 @@
 import { ColumnDef } from '@tanstack/react-table';
-import { EditIcon, MoreHorizontalIcon, SendIcon, TrashIcon } from 'lucide-react';
-import { observer } from 'mobx-react-lite';
+import { SendIcon } from 'lucide-react';
 
 import { BOT_NOTIFICATION_TYPE_LABELS } from '@/entities/bot-notification';
-import { session } from '@/entities/session/session.state';
-import { BotNotification } from '@/shared/sdk/bot-notifications/bot-notifications.schemas';
 import { State } from '@/shared/sdk/api-model';
+import { BotNotification } from '@/shared/sdk/bot-notifications/bot-notifications.schemas';
 import { Button } from '@/shared/ui/atoms/button';
-import { Popover } from '@/shared/ui/moleculas/popover';
+import { DeleteButton, EditButton, RowButton } from '../ui/row-actions';
+import { StatusDot } from '../ui/status-dot';
 import { botsPageState } from './state/bots-page.state';
 
-export const columns: ColumnDef<BotNotification>[] = [
+type Access = {
+  canManage: boolean;
+  canSend: boolean;
+};
+
+const BotActions = ({ bot, canManage, canSend }: Access & { bot: BotNotification }) => {
+  const open = (mode: 'send' | 'manage' | 'delete') => botsPageState.manage.modal.open({ bot, mode });
+  const hasMessage = canSend && bot.type === 'MANUAL';
+
+  if (!canManage) {
+    return (
+      hasMessage && (
+        <Button size="md" aria-label={`Створити повідомлення: ${bot.name}`} onClick={() => open('send')}>
+          <SendIcon />
+          Створити повідомлення
+        </Button>
+      )
+    );
+  }
+
+  return (
+    <>
+      {hasMessage && (
+        <RowButton
+          label="Створити повідомлення"
+          name={bot.name}
+          icon={<SendIcon className="size-4.5" />}
+          onClick={() => open('send')}
+        />
+      )}
+      <EditButton name={bot.name} onClick={() => open('manage')} />
+      <DeleteButton name={bot.name} onClick={() => open('delete')} />
+    </>
+  );
+};
+
+export const getColumns = (access: Access): ColumnDef<BotNotification>[] => [
   {
-    accessorKey: 'name',
-    header: () => <div>Назва</div>,
-    cell: ({ row }) => <div className="font-medium text-zinc-100">{row.original.name}</div>,
+    id: 'name',
+    header: 'Назва',
+    meta: { width: 'minmax(0,1.7fr)' },
+    cell: ({ row }) => row.original.name,
   },
   {
-    accessorKey: 'type',
-    header: () => <div>Тип</div>,
-    cell: ({ row }) => (
-      <div className="text-sm text-zinc-300">{BOT_NOTIFICATION_TYPE_LABELS[row.original.type]}</div>
-    ),
+    id: 'type',
+    header: 'Тип',
+    meta: { width: 'minmax(0,1.2fr)' },
+    cell: ({ row }) => BOT_NOTIFICATION_TYPE_LABELS[row.original.type],
   },
   {
-    accessorKey: 'status',
-    header: () => <div>Статус</div>,
-    cell: ({ row }) => (
-      <div className={row.original.status === State.ACTIVE ? 'text-green-400' : 'text-zinc-500'}>
-        {row.original.status === State.ACTIVE ? 'Увімкнено' : 'Вимкнено'}
-      </div>
-    ),
-  },
-  {
-    id: 'channels',
-    header: () => <div>Канали</div>,
+    id: 'status',
+    header: 'Статус',
+    meta: { width: 'minmax(0,0.8fr)' },
     cell: ({ row }) => {
-      const channels = [
-        row.original.hasTelegram ? 'Telegram' : null,
-        row.original.hasDiscord ? 'Discord' : null,
-      ].filter(Boolean);
-      return <div className="text-sm text-zinc-400">{channels.length ? channels.join(', ') : '—'}</div>;
+      const isActive = row.original.status === State.ACTIVE;
+
+      return <StatusDot tone={isActive ? 'success' : 'neutral'}>{isActive ? 'Увімкнено' : 'Вимкнено'}</StatusDot>;
     },
   },
   {
-    accessorKey: 'url',
-    header: () => <div>URL</div>,
-    cell: ({ row }) => (
-      <div className="max-w-xs truncate text-sm text-zinc-400" title={row.original.url ?? undefined}>
-        {row.original.url || '—'}
-      </div>
-    ),
+    id: 'channels',
+    header: 'Канали',
+    meta: { width: 'minmax(0,1.1fr)', label: 'Канали' },
+    cell: ({ row }) =>
+      [row.original.hasTelegram && 'Telegram', row.original.hasDiscord && 'Discord'].filter(Boolean).join(', ') || '—',
+  },
+  {
+    id: 'url',
+    header: 'URL',
+    meta: { width: 'minmax(0,1.4fr)', label: 'URL' },
+    cell: ({ row }) =>
+      row.original.url ? (
+        <span title={row.original.url} className="text-zinc-300 @min-[860px]:block @min-[860px]:truncate">
+          {row.original.url}
+        </span>
+      ) : (
+        <span className="text-zinc-400">—</span>
+      ),
   },
   {
     id: 'actions',
-    header: () => <div>Дії</div>,
-    cell: observer(({ row }) => {
-      const bot = row.original;
-      const canManage = session.canManageBotNotifications;
-      const canSend = session.canSendManualBotNotifications && bot.type === 'MANUAL';
-
-      if (!canManage && !canSend) {
-        return null;
-      }
-
-      return (
-        <Popover
-          className="flex w-fit flex-col gap-2"
-          trigger={
-            <Button size="icon" variant="secondary">
-              <MoreHorizontalIcon className="size-4" />
-            </Button>
-          }>
-          {canSend && (
-            <Button
-              size="sm"
-              variant="secondary"
-              align="left"
-              onClick={() => botsPageState.manage.modal.open({ bot, mode: 'send' })}>
-              <SendIcon className="size-4 text-lime-400" />
-              Створити повідомлення
-            </Button>
-          )}
-          {canManage && (
-            <>
-              <Button
-                size="sm"
-                variant="secondary"
-                align="left"
-                onClick={() => botsPageState.manage.modal.open({ bot, mode: 'manage' })}>
-                <EditIcon className="size-4 text-yellow-500" />
-                Редагувати
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                align="left"
-                onClick={() => botsPageState.manage.modal.open({ bot, mode: 'delete' })}>
-                <TrashIcon className="size-4 text-red-500" />
-                Видалити
-              </Button>
-            </>
-          )}
-        </Popover>
-      );
-    }),
+    meta: { width: access.canManage ? '8.25rem' : '14.125rem' },
+    cell: ({ row }) => <BotActions bot={row.original} {...access} />,
   },
 ];

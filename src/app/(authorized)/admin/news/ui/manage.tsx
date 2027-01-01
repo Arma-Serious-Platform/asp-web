@@ -1,38 +1,25 @@
 'use client';
 
 import { FC, useEffect, useState } from 'react';
-import { observer } from 'mobx-react-lite';
 import dayjs from 'dayjs';
-import { LoaderIcon } from 'lucide-react';
+import { observer } from 'mobx-react-lite';
 
-import { ManageNewsState } from '../state/manage-news.state';
-import { News, NewsType } from '@/shared/sdk/news/news.schemas';
-import { newsApi } from '@/shared/sdk';
-import { NEWS_TYPE_LABELS } from '@/entities/news';
-import { Button } from '@/shared/ui/atoms/button';
-import { Input, DateInput } from '@/shared/ui/atoms/input';
-import { Select } from '@/shared/ui/atoms/select';
-import { Switch } from '@/shared/ui/atoms/switch';
-import { Checkbox } from '@/shared/ui/atoms/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/ui/organisms/dialog';
-import {
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from '@/shared/ui/organisms/drawer';
-import { MessageEditor } from '@/features/chat/editor';
 import { MissionImageField } from '@/app/missions/ui/mission-image-field';
+import { NEWS_TYPE_LABELS } from '@/entities/news';
+import { MessageEditor } from '@/features/chat/editor';
+import { newsApi } from '@/shared/sdk';
 import { MissionCommentMessage } from '@/shared/sdk/api-model';
+import { News, NewsType } from '@/shared/sdk/news/news.schemas';
+import { Button } from '@/shared/ui/atoms/button';
+import { Field } from '@/shared/ui/atoms/field';
+import { DateInput, Input } from '@/shared/ui/atoms/input';
+import { Select } from '@/shared/ui/atoms/select';
+import { SwitchRow } from '@/shared/ui/atoms/switch';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { Drawer, DrawerBody, DrawerContent, DrawerHeader, DrawerTitle } from '@/shared/ui/organisms/drawer';
+import { FormFooter } from '@/shared/ui/organisms/form-footer';
+import { AnnounceDialog } from '../../ui/announce-dialog';
+import { ManageNewsState } from '../state/manage-news.state';
 
 type ManageNewsModalProps = {
   state: ManageNewsState;
@@ -80,8 +67,6 @@ export const ManageNewsModal: FC<ManageNewsModalProps> = observer(
     const [image, setImage] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [removeImage, setRemoveImage] = useState(false);
-    const [announceTelegram, setAnnounceTelegram] = useState(true);
-    const [announceDiscord, setAnnounceDiscord] = useState(true);
 
     useEffect(() => {
       if (state.modal.isOpen && state.modal.payload?.mode === 'manage') {
@@ -94,11 +79,6 @@ export const ManageNewsModal: FC<ManageNewsModalProps> = observer(
         setImage(null);
         setImagePreview(null);
         setRemoveImage(false);
-      }
-
-      if (state.modal.isOpen && state.modal.payload?.mode === 'announce') {
-        setAnnounceTelegram(true);
-        setAnnounceDiscord(true);
       }
 
       if (!state.modal.isOpen) {
@@ -164,188 +144,137 @@ export const ManageNewsModal: FC<ManageNewsModalProps> = observer(
       );
     };
 
+    const { isOpen, payload } = state.modal;
+    const { isLoading } = state.loader;
+    const handleOpenChange = (open: boolean) => !open && state.modal.close();
+    const newsTitle = <b className="font-semibold text-white">{news?.title}</b>;
+
     return (
       <>
-        <Drawer
-          open={state.modal.isOpen && state.modal.payload?.mode === 'manage'}
-          onOpenChange={open => !open && state.modal.close()}>
-          <DrawerContent className="w-full max-w-full max-sm:w-full sm:w-[75vw] sm:max-w-[75vw]">
-            <DrawerHeader>
-              <DrawerTitle>{isEdit ? 'Редагувати новину' : 'Нова новина'}</DrawerTitle>
-            </DrawerHeader>
-            <DrawerBody className="gap-4">
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">Заголовок</label>
-                <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Заголовок новини" />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Тип</label>
-                  <Select
-                    options={typeOptions}
-                    value={type}
-                    onChange={value => setType((value as NewsType) || NewsType.INFO)}
-                  />
+        <Drawer open={isOpen && payload?.mode === 'manage'} onOpenChange={handleOpenChange}>
+          <DrawerContent aria-describedby={undefined} className="max-w-230">
+            <form
+              noValidate
+              className="flex min-h-0 flex-1 flex-col"
+              onSubmit={event => {
+                event.preventDefault();
+                void handleSubmit();
+              }}>
+              <DrawerHeader>
+                <DrawerTitle>{isEdit ? 'Редагувати новину' : 'Нова новина'}</DrawerTitle>
+              </DrawerHeader>
+              <DrawerBody>
+                <div className="grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <MissionImageField
+                      previewUrl={imagePreview}
+                      existingUrl={removeImage ? null : news?.image?.url}
+                      onCropped={file => {
+                        setImage(file);
+                        setRemoveImage(false);
+                      }}
+                    />
+                    {(news?.image?.url || image) && !removeImage && (
+                      <Button
+                        type="button"
+                        size="md"
+                        variant="soft"
+                        className="sm:h-11"
+                        onClick={() => {
+                          setImage(null);
+                          setRemoveImage(true);
+                        }}>
+                        Прибрати зображення
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-3.5">
+                    <Input
+                      autoComplete="off"
+                      label="Заголовок"
+                      placeholder="Заголовок новини"
+                      value={title}
+                      onChange={event => setTitle(event.target.value)}
+                    />
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <Select
+                        required
+                        label="Тип"
+                        options={typeOptions}
+                        value={type}
+                        onChange={value => setType((value as NewsType) || NewsType.INFO)}
+                      />
+                      <DateInput
+                        mode="date"
+                        label="Дата"
+                        value={date}
+                        onChange={event => setDate(event.target.value || dayjs().format('YYYY-MM-DD'))}
+                      />
+                    </div>
+                    <SwitchRow
+                      title="Опубліковано"
+                      hint="Новину бачать усі гравці"
+                      checked={published}
+                      onChange={setPublished}
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-zinc-300">Дата</label>
-                  <DateInput
-                    mode="date"
-                    value={date}
-                    onChange={e => setDate(e.target.value || dayjs().format('YYYY-MM-DD'))}
+
+                <Field label="Короткий опис" hint="Для прев’ю у списках новин та месенджерах.">
+                  <MessageEditor
+                    key={`short-${news?.id ?? 'new'}-${isOpen}`}
+                    initialState={shortDescription as MissionCommentMessage}
+                    placeholder="Коротко про новину"
+                    maxCharacters={1000}
+                    showSubmit={false}
+                    textFormattingOnly
+                    onChange={({ lexicalState }) => setShortDescription(lexicalState)}
                   />
-                </div>
-              </div>
+                </Field>
 
-              <label className="flex w-fit items-center gap-3 text-sm text-zinc-200">
-                <span>Опубліковано</span>
-                <Switch checked={published} onCheckedChange={setPublished} />
-              </label>
-
-              <div className="flex max-w-md flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">Обкладинка</label>
-                <MissionImageField
-                  previewUrl={imagePreview}
-                  existingUrl={removeImage ? null : news?.image?.url}
-                  onCropped={file => {
-                    setImage(file);
-                    setRemoveImage(false);
-                  }}
-                />
-                {(news?.image?.url || image) && !removeImage && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="w-fit"
-                    onClick={() => {
-                      setImage(null);
-                      setRemoveImage(true);
-                    }}>
-                    Прибрати зображення
-                  </Button>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">
-                  Короткий опис (для прев'ю в списках новин та мессенджерах)
-                </label>
-                <MessageEditor
-                  key={`short-${news?.id ?? 'new'}-${state.modal.isOpen}`}
-                  initialState={shortDescription as MissionCommentMessage}
-                  placeholder="Короткий опис..."
-                  maxCharacters={1000}
-                  showSubmit={false}
-                  textFormattingOnly
-                  onChange={({ lexicalState }) => setShortDescription(lexicalState)}
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-zinc-300">Контент</label>
-                <MessageEditor
-                  key={`content-${news?.id ?? 'new'}-${state.modal.isOpen}`}
-                  className="min-h-[280px]"
-                  initialState={content as MissionCommentMessage}
-                  placeholder="Текст новини..."
-                  maxCharacters={20000}
-                  showSubmit={false}
-                  allowLists
-                  allowImages
-                  onUploadImage={uploadContentImage}
-                  onChange={({ lexicalState }) => setContent(lexicalState)}
-                />
-              </div>
-            </DrawerBody>
-            <DrawerFooter className="border-t border-white/10 pt-4">
-              <Button variant="outline" onClick={() => state.modal.close()} disabled={state.loader.isLoading}>
-                Скасувати
-              </Button>
-              <Button onClick={() => void handleSubmit()} disabled={state.loader.isLoading || !title.trim()}>
-                {state.loader.isLoading && <LoaderIcon className="size-4 animate-spin" />}
-                {isEdit ? 'Зберегти' : 'Створити'}
-              </Button>
-            </DrawerFooter>
+                <Field label="Контент">
+                  <MessageEditor
+                    key={`content-${news?.id ?? 'new'}-${isOpen}`}
+                    className="min-h-70"
+                    initialState={content as MissionCommentMessage}
+                    placeholder="Текст новини"
+                    maxCharacters={20000}
+                    showSubmit={false}
+                    allowLists
+                    allowImages
+                    onUploadImage={uploadContentImage}
+                    onChange={({ lexicalState }) => setContent(lexicalState)}
+                  />
+                </Field>
+              </DrawerBody>
+              <FormFooter
+                submitLabel={isEdit ? 'Зберегти' : 'Створити'}
+                isLoading={isLoading}
+                disabled={!title.trim()}
+                onCancel={state.modal.close}
+              />
+            </form>
           </DrawerContent>
         </Drawer>
 
-        <Dialog
-          open={state.modal.isOpen && state.modal.payload?.mode === 'delete'}
-          onOpenChange={open => !open && state.modal.close()}>
-          <DialogContent showCloseButton>
-            <DialogHeader>
-              <DialogTitle>Видалити новину</DialogTitle>
-              <DialogDescription>
-                Ви впевнені, що хочете видалити «{news?.title}»? Цю дію не можна скасувати.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => state.modal.close()}>
-                Скасувати
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={state.loader.isLoading}
-                onClick={() => news?.id && void state.deleteNews(news.id, onDeleteSuccess)}>
-                Видалити
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+          open={isOpen && payload?.mode === 'delete'}
+          onOpenChange={handleOpenChange}
+          title="Видалити новину?"
+          confirmLabel="Видалити"
+          danger
+          isLoading={isLoading}
+          onConfirm={() => news?.id && void state.deleteNews(news.id, onDeleteSuccess)}>
+          <DialogLead>Новину «{newsTitle}» буде видалено. Цю дію не можна скасувати.</DialogLead>
+        </ConfirmDialog>
 
-        <Dialog
-          open={state.modal.isOpen && state.modal.payload?.mode === 'announce'}
-          onOpenChange={open => !open && state.modal.close()}>
-          <DialogContent showCloseButton>
-            <DialogHeader>
-              <DialogTitle>Надіслати сповіщення</DialogTitle>
-              <DialogDescription>
-                Надіслати новину «{news?.title}» у вибрані канали?
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                aria-pressed={announceTelegram}
-                className="flex items-center gap-2 text-sm text-zinc-100"
-                onClick={() => setAnnounceTelegram(value => !value)}>
-                <Checkbox checked={announceTelegram} />
-                Telegram
-              </button>
-              <button
-                type="button"
-                aria-pressed={announceDiscord}
-                className="flex items-center gap-2 text-sm text-zinc-100"
-                onClick={() => setAnnounceDiscord(value => !value)}>
-                <Checkbox checked={announceDiscord} />
-                Discord
-              </button>
-            </div>
-            <DialogFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => state.modal.close()}>
-                Скасувати
-              </Button>
-              <Button
-                disabled={
-                  state.loader.isLoading ||
-                  !news?.id ||
-                  (!announceTelegram && !announceDiscord)
-                }
-                onClick={() =>
-                  news?.id &&
-                  void state.announceNews(news.id, {
-                    telegram: announceTelegram,
-                    discord: announceDiscord,
-                  })
-                }>
-                {state.loader.isLoading && <LoaderIcon className="size-4 animate-spin" />}
-                Надіслати
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <AnnounceDialog
+          open={isOpen && payload?.mode === 'announce'}
+          onOpenChange={handleOpenChange}
+          isLoading={isLoading}
+          onSend={channels => news?.id && void state.announceNews(news.id, channels)}>
+          Новина «{newsTitle}» надійде у вибрані канали.
+        </AnnounceDialog>
       </>
     );
   },

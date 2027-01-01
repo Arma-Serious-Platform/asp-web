@@ -17,7 +17,7 @@ export const mapUsersToSelectOptions = (users: UserLike[]): SelectOption[] =>
       label: u.nickname,
       value: u.id,
       searchText: [u.nickname, (u.squad as { tag?: string } | null)?.tag].filter(Boolean).join(' '),
-      content: <UserNicknameText user={u} link={false} className="text-sm" />,
+      content: <UserNicknameText user={u} link={false} />,
     };
   });
 

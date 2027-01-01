@@ -1,23 +1,15 @@
 'use client';
 
-import { Button } from '@/shared/ui/atoms/button';
-import { Checkbox } from '@/shared/ui/atoms/checkbox';
-import {
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from '@/shared/ui/organisms/drawer';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { FC, PropsWithChildren, useEffect, useMemo, useState } from 'react';
-import { changeUserRoleState, ChangeUserRoleState } from '../state/change-user-role.state';
-import { UserRole } from '@/shared/sdk/types';
-import { UserModel } from '@/entities/user/user.model';
+
 import { session } from '@/entities/session/session.state';
-import { cn } from '@/shared/utils/cn';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
+import { UserModel } from '@/entities/user/user.model';
+import { UserRole } from '@/shared/sdk/types';
+import { CheckboxRow } from '@/shared/ui/atoms/checkbox';
+import { FormDialog } from '@/shared/ui/organisms/form-dialog';
+import { changeUserRoleState, ChangeUserRoleState } from '../state/change-user-role.state';
 
 const BASE_ASSIGNABLE_ROLES: UserRole[] = [
   UserRole.SERVER_ADMIN,
@@ -53,13 +45,13 @@ const getRoleOptions = (actorRoles: UserRole[] | undefined, currentRoles: UserRo
   }
 
   if (UserModel.hasAnyRole(actorRoles, [UserRole.SERVER_ADMIN])) {
-    return BASE_ASSIGNABLE_ROLES.filter(
-      role => role !== UserRole.SERVER_ADMIN && role !== UserRole.OWNER,
-    ).map(role => ({
-      value: role,
-      label: UserModel.roleLabels[role],
-      editable: true,
-    }));
+    return BASE_ASSIGNABLE_ROLES.filter(role => role !== UserRole.SERVER_ADMIN && role !== UserRole.OWNER).map(
+      role => ({
+        value: role,
+        label: UserModel.roleLabels[role],
+        editable: true,
+      }),
+    );
   }
 
   if (UserModel.hasAnyRole(actorRoles, [UserRole.UVK])) {
@@ -82,22 +74,17 @@ const getRoleOptions = (actorRoles: UserRole[] | undefined, currentRoles: UserRo
   return [];
 };
 
-const ChangeUserRoleModal: FC<
-  PropsWithChildren<{
-    model?: ChangeUserRoleState;
-    onSuccess?: (userId: string, roles: UserRole[]) => void;
-  }>
-> = observer(({ model = changeUserRoleState, children, onSuccess }) => {
+const ChangeUserRoleModal: FC<{
+  model?: ChangeUserRoleState;
+  onSuccess?: (userId: string, roles: UserRole[]) => void;
+}> = observer(({ model = changeUserRoleState, onSuccess }) => {
   const [selectedRoles, setSelectedRoles] = useState<UserRole[]>([]);
 
   const user = model.visibility?.payload?.user;
   const open = model.visibility.isOpen;
   const actorRoles = session.user?.data?.roles;
 
-  const roleOptions = useMemo(
-    () => getRoleOptions(actorRoles, user?.roles ?? []),
-    [actorRoles, user?.roles],
-  );
+  const roleOptions = useMemo(() => getRoleOptions(actorRoles, user?.roles ?? []), [actorRoles, user?.roles]);
 
   useEffect(() => {
     if (open && user) {
@@ -110,8 +97,9 @@ const ChangeUserRoleModal: FC<
     model.visibility.switch(next);
   };
 
-  const isUvkOnly = UserModel.hasAnyRole(actorRoles, [UserRole.UVK])
-    && !UserModel.hasAnyRole(actorRoles, [UserRole.OWNER, UserRole.SERVER_ADMIN]);
+  const isUvkOnly =
+    UserModel.hasAnyRole(actorRoles, [UserRole.UVK]) &&
+    !UserModel.hasAnyRole(actorRoles, [UserRole.OWNER, UserRole.SERVER_ADMIN]);
 
   const toggleRole = (role: UserRole) => {
     setSelectedRoles(current => {
@@ -136,9 +124,7 @@ const ChangeUserRoleModal: FC<
     const rolesToSubmit = isUvkOnly
       ? [
           ...(user.roles ?? []).filter(role => role !== UserRole.MISSION_REVIEWER),
-          ...(selectedRoles.includes(UserRole.MISSION_REVIEWER)
-            ? [UserRole.MISSION_REVIEWER]
-            : []),
+          ...(selectedRoles.includes(UserRole.MISSION_REVIEWER) ? [UserRole.MISSION_REVIEWER] : []),
         ]
       : selectedRoles;
 
@@ -154,57 +140,28 @@ const ChangeUserRoleModal: FC<
   const unchanged = sameRoles(selectedRoles, user.roles ?? []);
 
   return (
-    <Drawer open={open} onOpenChange={handleOpenChange}>
-      {children && <DrawerTrigger asChild>{children}</DrawerTrigger>}
-      <DrawerContent>
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
-          <DrawerHeader>
-            <DrawerTitle>
-              Змінити ролі гравця <span className="text-primary">{user.nickname}</span>
-            </DrawerTitle>
-          </DrawerHeader>
-
-          <DrawerBody>
-            <div className="flex flex-col gap-2">
-              {roleOptions.map(option => {
-                const checked = selectedRoles.includes(option.value);
-
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={checked}
-                    disabled={!option.editable}
-                    className={cn(
-                      'flex items-center gap-2 text-sm text-zinc-100',
-                      !option.editable && 'cursor-not-allowed opacity-50',
-                    )}
-                    onClick={() => {
-                      if (!option.editable) return;
-                      toggleRole(option.value);
-                    }}>
-                    <Checkbox
-                      checked={checked}
-                      className={!option.editable ? 'cursor-not-allowed' : undefined}
-                    />
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </DrawerBody>
-
-          <DrawerFooter className="border-t border-white/10 pt-4 sm:flex-row sm:justify-end sm:gap-2">
-            <Button variant="outline" onClick={() => model.visibility.close()}>
-              Скасувати
-            </Button>
-            <Button disabled={unchanged || model.loader.isLoading} onClick={handleConfirm}>
-              Підтвердити
-            </Button>
-          </DrawerFooter>
-        </div>
-      </DrawerContent>
-    </Drawer>
+    <FormDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Змінити ролі"
+      submitLabel="Зберегти"
+      isLoading={model.loader.isLoading}
+      disabled={unchanged}
+      onSubmit={handleConfirm}>
+      <PlayerSubject user={user} />
+      <div role="group" aria-label="Ролі" className="grid gap-0.5">
+        {roleOptions.map(option => (
+          <CheckboxRow
+            key={option.value}
+            checked={selectedRoles.includes(option.value)}
+            disabled={!option.editable}
+            hint={option.editable ? undefined : '(змінити не можна)'}
+            onChange={() => toggleRole(option.value)}>
+            {option.label}
+          </CheckboxRow>
+        ))}
+      </div>
+    </FormDialog>
   );
 });
 
