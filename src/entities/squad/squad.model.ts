@@ -33,6 +33,7 @@ class SquadModel extends createEntity(SquadSchema) {
     makeObservable(this, {
       id: computed,
       sideType: computed,
+      membersCount: computed,
       membersSortedByRole: computed,
       subleaders: computed,
     });
@@ -46,13 +47,16 @@ class SquadModel extends createEntity(SquadSchema) {
     return this.data.side?.type ?? SideType.UNASSIGNED;
   }
 
+  get membersCount(): number {
+    return this.data._count?.members ?? this.data.members?.length ?? 0;
+  }
+
   get membersSortedByRole(): User[] {
     const members = (this.data.members ?? []) as User[];
 
     return [...members].sort((a, b) => {
       const roleDiff =
-        SquadModel.roleOrder[a.squadRole ?? SquadRole.MEMBER] -
-        SquadModel.roleOrder[b.squadRole ?? SquadRole.MEMBER];
+        SquadModel.roleOrder[a.squadRole ?? SquadRole.MEMBER] - SquadModel.roleOrder[b.squadRole ?? SquadRole.MEMBER];
 
       if (roleDiff !== 0) return roleDiff;
 
