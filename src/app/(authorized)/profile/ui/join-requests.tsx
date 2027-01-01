@@ -2,16 +2,22 @@
 
 import { FC, useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
-import { CheckIcon, LoaderIcon, XIcon } from 'lucide-react';
 
+import { session } from '@/entities/session/session.state';
+import { PlayerSubject } from '@/entities/user/ui/player-subject';
 import { UserNicknameText } from '@/entities/user/ui/user-text';
 import { SquadJoinRequest } from '@/shared/sdk/types';
-import { Avatar } from '@/shared/ui/organisms/avatar';
 import { Button } from '@/shared/ui/atoms/button';
-import { Card } from '@/shared/ui/atoms/card';
-import { Preloader } from '@/shared/ui/atoms/preloader';
-import { Dialog, DialogContent, DialogHeader, DialogOverlay, DialogTitle } from '@/shared/ui/organisms/dialog';
+import { ConfirmDialog, DialogLead } from '@/shared/ui/organisms/confirm-dialog';
+import { cn } from '@/shared/utils/cn';
 import { SquadJoinRequestsState } from '../state/join-requests.state';
+import { PlayerAvatar } from './profile-elements';
+import {
+  BLOCK_CLASS_NAME,
+  BUTTON_CLASS_NAME,
+  LIST_CLASS_NAME,
+  SOFT_BUTTON_CLASS_NAME,
+} from '@/shared/ui/design-system';
 
 const SquadJoinRequestConfirmModal: FC<{
   model: SquadJoinRequestsState;
@@ -19,7 +25,8 @@ const SquadJoinRequestConfirmModal: FC<{
 }> = observer(({ model, onChanged }) => {
   const payload = model.confirmVisibility.payload;
   const isAccept = payload?.action === 'accept';
-  const userName = payload?.request.user.nickname;
+  const request = payload?.request;
+  const squadTag = session.user?.data?.squad?.tag;
 
   const handleConfirm = async () => {
     if (!payload) return;
@@ -37,47 +44,36 @@ const SquadJoinRequestConfirmModal: FC<{
   };
 
   return (
-    <Dialog open={model.confirmVisibility.isOpen} onOpenChange={model.confirmVisibility.switch}>
-      <DialogOverlay />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isAccept ? 'Прийняти заявку?' : 'Відхилити заявку?'}</DialogTitle>
-        </DialogHeader>
-
-        {payload && (
-          <p className="text-sm text-zinc-400">
+    <ConfirmDialog
+      open={model.confirmVisibility.isOpen}
+      onOpenChange={model.confirmVisibility.switch}
+      title={isAccept ? 'Прийняти заявку?' : 'Відхилити заявку?'}
+      confirmLabel={isAccept ? 'Прийняти' : 'Відхилити'}
+      danger={!isAccept}
+      isLoading={model.actionLoader.isLoading}
+      onConfirm={() => void handleConfirm()}>
+      {request && (
+        <>
+          <PlayerSubject user={request.user} />
+          <DialogLead>
+            <b className="text-white">{request.user.nickname}</b>{' '}
             {isAccept ? (
               <>
-                Користувач <span className="font-medium text-zinc-200">{userName}</span> приєднається до вашого
-                загону.
+                приєднається до загону як рекрут
+                {squadTag && (
+                  <>
+                    , з тегом <b className="text-white">[~{squadTag}~]</b>
+                  </>
+                )}
+                . Роль можна змінити пізніше.
               </>
             ) : (
-              <>
-                Заявку користувача <span className="font-medium text-zinc-200">{userName}</span> буде відхилено.
-              </>
+              'не приєднається до вашого загону.'
             )}
-          </p>
-        )}
-
-        <div className="mt-4 flex justify-between">
-          <Button variant="outline" onClick={() => model.confirmVisibility.close()} disabled={model.actionLoader.isLoading}>
-            Скасувати
-          </Button>
-          <Button variant={isAccept ? 'default' : 'destructive'} onClick={handleConfirm} disabled={model.actionLoader.isLoading}>
-            {model.actionLoader.isLoading ? (
-              <>
-                <LoaderIcon className="size-4 animate-spin" />
-                {isAccept ? 'Прийняття...' : 'Відхилення...'}
-              </>
-            ) : isAccept ? (
-              'Прийняти'
-            ) : (
-              'Відхилити'
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          </DialogLead>
+        </>
+      )}
+    </ConfirmDialog>
   );
 });
 
@@ -85,31 +81,26 @@ const SquadJoinRequestItem: FC<{
   request: SquadJoinRequest;
   model: SquadJoinRequestsState;
 }> = observer(({ request, model }) => (
-  <Card className="flex items-center gap-3 p-3!">
-    <Avatar src={request.user.avatar?.url} alt={request.user.nickname} size="md" />
-    <div className="min-w-0 flex-1">
-      <UserNicknameText user={request.user} className="text-sm font-semibold text-zinc-100" />
-      <div className="text-xs text-zinc-500">Хоче приєднатися до загону</div>
+  <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-b border-white/10 py-3 last:border-0 sm:py-2 lg:[&:nth-last-child(2):nth-child(odd)]:border-0">
+    <PlayerAvatar src={request.user.avatar?.url} />
+    <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
+      <UserNicknameText user={request.user} className="font-semibold text-zinc-100" />
+      <p className="text-[15px] text-zinc-400">Хоче приєднатися до загону</p>
     </div>
-    <div className="flex shrink-0 gap-2">
-      <Button
-        size="sm"
-        variant="default"
-        aria-label="Прийняти заявку"
-        disabled={model.actionLoader.isLoading}
-        onClick={() => model.confirmVisibility.open({ request, action: 'accept' })}>
-        <CheckIcon className="size-4" />
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label="Відхилити заявку"
-        disabled={model.actionLoader.isLoading}
-        onClick={() => model.confirmVisibility.open({ request, action: 'reject' })}>
-        <XIcon className="size-4" />
-      </Button>
-    </div>
-  </Card>
+    <Button
+      className={cn(BUTTON_CLASS_NAME, 'max-sm:flex-1')}
+      disabled={model.actionLoader.isLoading}
+      onClick={() => model.confirmVisibility.open({ request, action: 'accept' })}>
+      Прийняти
+    </Button>
+    <Button
+      variant="secondary"
+      className={cn(SOFT_BUTTON_CLASS_NAME, 'max-sm:flex-1')}
+      disabled={model.actionLoader.isLoading}
+      onClick={() => model.confirmVisibility.open({ request, action: 'reject' })}>
+      Відхилити
+    </Button>
+  </li>
 ));
 
 export const SquadJoinRequestList: FC<{
@@ -125,26 +116,19 @@ export const SquadJoinRequestList: FC<{
   return (
     <>
       <SquadJoinRequestConfirmModal model={model} onChanged={onChanged} />
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="text-sm font-semibold text-white">Заявки на вступ</div>
-          <p className="text-xs text-zinc-500">Користувачі без загону, які хочуть приєднатися до вашого загону.</p>
-        </div>
-
-        <Preloader isLoading={model.loader.isLoading}>
-          {pendingRequests.length ? (
-            <div className="flex flex-col gap-2">
-              {pendingRequests.map(request => (
-                <SquadJoinRequestItem key={request.id} request={request} model={model} />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed border-white/10 bg-black/30 p-4 text-sm text-zinc-500">
-              Активних заявок немає.
-            </div>
-          )}
-        </Preloader>
-      </div>
+      {pendingRequests.length ? (
+        <ul className={cn(LIST_CLASS_NAME, 'grid gap-x-12 lg:grid-cols-2')}>
+          {pendingRequests.map(request => (
+            <SquadJoinRequestItem key={request.id} request={request} model={model} />
+          ))}
+        </ul>
+      ) : (
+        <p className={cn(BLOCK_CLASS_NAME, 'text-zinc-400')}>
+          {model.loader.isLoading
+            ? 'Завантаження...'
+            : 'Активних заявок немає. Тут з’являться гравці без загону, які хочуть до вас приєднатися.'}
+        </p>
+      )}
     </>
   );
 });

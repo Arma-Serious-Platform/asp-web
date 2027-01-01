@@ -1,58 +1,56 @@
 'use client';
 
 import { observer } from 'mobx-react-lite';
-import { useEffect } from 'react';
-import { Button } from '@/shared/ui/atoms/button';
-import Image from 'next/image';
-import { ActivityIcon, IdCardIcon, MailIcon, SendIcon, ShieldUserIcon, UserIcon } from 'lucide-react';
-
-import { UserNicknameText, UserRoleText, UserStatusText } from '@/entities/user/ui/user-text';
-import { View } from '@/features/view';
-import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
-import { UserSquad } from './user-squad';
-import ChangePassword from './change-password';
-import { ManageSessions } from './manage-sessions';
-import { ConnectedApps } from './connected-apps';
-import { ManageTwoFactor } from './manage-two-factor';
-import { ChangeNicknameModal, ProfileNickname } from './change-nickname';
-import { ChangeAvatarModal } from './change-avatar';
-import { InfoTile } from '@/shared/ui/moleculas/info-tile';
-import { RevealableBlurredText } from '@/shared/ui/moleculas/revealable-blurred-text';
-import { ChangeSocials } from '@/features/user/change-socials';
-import { UserHistorySection } from './user-history';
-import { NotificationPreferences } from './notification-preferences';
-import {
-  getUserAdminActionsAvailability,
-  hasAnyUserAdminAction,
-  UserAdminActionsButtons,
-  UserAdminActionsModals,
-} from '@/app/(authorized)/admin/users';
-import { UserProfileState } from '../state/user-profile.state';
-import { Preloader } from '@/shared/ui/atoms/preloader';
-import { ProfileSidebar, ProfileSidebarCard } from './profile-sidebar';
-import { ProfileChat } from './profile-chat';
-import { ROUTES } from '@/shared/config/routes';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ProfileSteamConnect } from './steam-connect';
+import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
+import { CSSProperties, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Card } from '@/shared/ui/atoms/card';
-import { UserAchievements } from '@/entities/achievement';
-import { Achievement, User } from '@/shared/sdk/types';
-import { Stats } from './stats';
 
-export enum ProfileTab {
-  PROFILE = 'profile',
-  STATS = 'stats',
-  CHAT = 'chat',
-  SQUAD = 'squad',
-  NOTIFICATIONS = 'notifications',
-  SECURITY = 'security',
-  APPS = 'apps',
-}
+import { UserAdminActionsModals } from '@/app/(authorized)/admin/users';
+import { ROUTES } from '@/shared/config/routes';
+import { SquadRole, User } from '@/shared/sdk/types';
+import { Button } from '@/shared/ui/atoms/button';
+import { cn } from '@/shared/utils/cn';
+
+import { ProfileTab, SETTINGS_SECTIONS } from '../model/profile-tab';
+import { UserProfileState } from '../state/user-profile.state';
+import { ChangeAvatarModal } from './change-avatar';
+import { ChangeNicknameModal } from './change-nickname';
+import { InviteToSquadModal } from './invite-to-squad';
+import { ProfileChat } from './profile-chat';
+import { EmptyState } from './profile-elements';
+import { ProfileHero } from './profile-hero';
+import { ProfileOverview } from './profile-overview';
+import { ProfileSettings } from './profile-settings';
+import { ProfileSkeleton } from './profile-skeleton';
+import {
+  BUTTON_CLASS_NAME,
+  getSideTheme,
+  PAGE_GUTTER_CLASS_NAME,
+  PAGE_WIDTH_CLASS_NAME,
+} from '@/shared/ui/design-system';
+import { ProfileTabs } from './profile-tabs';
+import { Stats } from './stats';
+import { UserSquad } from './user-squad';
 
 type UserProfileProps = {
   model: UserProfileState;
   userIdOrNickname?: string;
+};
+
+/** Запрошення для гравця без загону або заявки для тих, хто керує загоном. */
+const getSquadCount = (user: User) => {
+  const { squad } = user;
+
+  if (!squad) return (user.squadInvites ?? []).filter(invite => invite.status === 'PENDING').length;
+  if (squad.leader?.id !== user.id && user.squadRole !== SquadRole.SUBLEADER) return 0;
+
+  return (
+    squad.joinRequests?.filter((request: { status: string }) => request.status === 'PENDING').length ??
+    squad._count?.joinRequests ??
+    0
+  );
 };
 
 const UserProfile = observer(({ userIdOrNickname, model }: UserProfileProps) => {
@@ -60,24 +58,19 @@ const UserProfile = observer(({ userIdOrNickname, model }: UserProfileProps) => 
   const searchParams = useSearchParams();
   const [tab, setTab] = useQueryState(
     'tab',
-    parseAsStringEnum([
-      ProfileTab.PROFILE,
-      ProfileTab.STATS,
-      ProfileTab.CHAT,
-      ProfileTab.SQUAD,
-      ProfileTab.NOTIFICATIONS,
-      ProfileTab.SECURITY,
-      ProfileTab.APPS,
-    ]).withDefault(ProfileTab.PROFILE),
+    parseAsStringEnum<ProfileTab>(Object.values(ProfileTab)).withDefault(ProfileTab.PROFILE),
   );
   const [chatUserId, setChatUserId] = useQueryState('userId', parseAsString);
-  // Other players' profiles only have the profile and stats tabs.
-  const activeTab = model.isOwnProfile || tab === ProfileTab.STATS ? tab : ProfileTab.PROFILE;
-  const otherUserId = model.user?.id;
+  const settingsSection = SETTINGS_SECTIONS.includes(tab) ? tab : undefined;
+  const ownTab = settingsSection ? ProfileTab.SETTINGS : tab;
+  // Other players' profiles only have the overview and stats tabs.
+  const activeTab = model.isOwnProfile || tab === ProfileTab.STATS ? ownTab : ProfileTab.PROFILE;
+  const { user } = model;
+  const theme = getSideTheme(user?.squad?.side?.type);
 
   useEffect(() => {
     model.init(userIdOrNickname ?? undefined);
-  }, [userIdOrNickname]);
+  }, [model, userIdOrNickname]);
 
   useEffect(() => {
     if (!model.isOwnProfile || searchParams.get('steam') !== 'linked') {
@@ -93,34 +86,97 @@ const UserProfile = observer(({ userIdOrNickname, model }: UserProfileProps) => 
     router.replace(nextQuery ? `${ROUTES.user.profile}?${nextQuery}` : ROUTES.user.profile);
   }, [model.isOwnProfile, router, searchParams]);
 
+  const userId = user?.id;
+  const { canModerateOtherUser, revision } = model;
+  const [chatTop, setChatTop] = useState<number>();
+
+  // Чат на комп'ютері займає весь екран під вкладками: сторінка доїжджає до них, а прокручуються лише повідомлення.
+  useEffect(() => {
+    if (activeTab !== ProfileTab.CHAT || !userId) return;
+
+    // Шапка може підрости після завантаження (дата реєстрації), тому місце уточнюється, доки гравець сам не гортає.
+    let isMovedByUser = false;
+    const stop = () => {
+      isMovedByUser = true;
+    };
+    const place = () => {
+      const tabs = document.getElementById('profile-tabs');
+      if (!tabs || !window.matchMedia('(width >= 48rem)').matches) return;
+
+      const headerHeight = document.querySelector('header')?.offsetHeight ?? 0;
+      setChatTop(headerHeight + tabs.offsetHeight + 22);
+      if (!isMovedByUser)
+        window.scrollTo({ top: tabs.getBoundingClientRect().top + window.scrollY - headerHeight, behavior: 'instant' });
+    };
+    const hero = document.getElementById('profile-tabs')?.previousElementSibling;
+    const observer = new ResizeObserver(() => place());
+    if (hero) observer.observe(hero);
+    window.addEventListener('resize', place);
+    // Після першого відкриття сторінки Next.js сам повертає її нагору, тому місце ставиться ще раз.
+    const timer = window.setTimeout(place, 400);
+    const events = ['wheel', 'touchstart', 'keydown'] as const;
+    events.forEach(name => window.addEventListener(name, stop, { passive: true }));
+
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', place);
+      events.forEach(name => window.removeEventListener(name, stop));
+    };
+  }, [activeTab, userId]);
+
+  // The header shows the sign-up date from the history, so it is loaded on every tab.
+  useEffect(() => {
+    if (userId) void model.history.load(userId);
+  }, [model, userId, revision]);
+
+  useEffect(() => {
+    if (userId && canModerateOtherUser) void model.warnings.load(userId);
+    else model.warnings.reset();
+  }, [canModerateOtherUser, model, userId, revision]);
+
+  const refreshOwnUser = () => model.init(undefined, { refresh: true });
+
   const refreshOtherUser = () => {
     if (!model.isOwnProfile && userIdOrNickname) {
       void model.init(userIdOrNickname, { refresh: true });
     }
   };
 
-  const handleChangeNicknameSuccess = (user: User) => {
-    model.otherUser = user;
+  const handleChangeNicknameSuccess = (nextUser: User) => {
+    model.otherUser = nextUser;
+    model.revision += 1;
 
-    if (userIdOrNickname !== user.nickname) {
-      router.replace(ROUTES.user.profileById(user.nickname));
+    if (userIdOrNickname !== nextUser.nickname) {
+      router.replace(ROUTES.user.profileById(nextUser.nickname));
     }
+  };
+
+  const handleSteamDisconnected = async () => {
+    await refreshOwnUser();
+    await model.stats.load(model.user?.id, {
+      silent: true,
+      force: true,
+      hasSteam: Boolean(model.user?.steamId),
+    });
   };
 
   return (
     <>
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-black/45">
+        <div className={cn('absolute inset-x-0 top-0 h-[56.25rem]', theme.light)} />
+      </div>
+
       {model.isOwnProfile && (
         <>
           <ChangeAvatarModal model={model.avatar} autoInputClick />
-          <ChangeNicknameModal
-            model={model.nickname}
-            user={model.user}
-            onSuccess={() => model.init(undefined, { refresh: true })}
-          />
+          <ChangeNicknameModal model={model.nickname} user={user ?? null} onSuccess={refreshOwnUser} />
         </>
       )}
 
-      {!model.isOwnProfile && model.user && (
+      {!model.isOwnProfile && user && <InviteToSquadModal model={model.invite} user={user} />}
+
+      {!model.isOwnProfile && user && (
         <UserAdminActionsModals
           model={model.adminActions}
           onBanSuccess={refreshOtherUser}
@@ -133,264 +189,74 @@ const UserProfile = observer(({ userIdOrNickname, model }: UserProfileProps) => 
         />
       )}
 
-      <div className="container relative mx-auto my-6 w-full px-4">
-        <Preloader isLoading={model.loader.isLoading}>
-          <div className="paper mx-auto flex w-full max-w-5xl flex-col gap-6 rounded-xl border px-5 py-5 shadow-xl lg:flex-row lg:items-start lg:px-7 lg:py-6">
-            {/* Left column: avatar + tabs */}
-            <div className="flex w-full lg:max-w-[195px] shrink-0 flex-col gap-4 lg:w-64">
-              <div className="group relative aspect-square w-full overflow-hidden rounded-lg border border-white/10 bg-black/70 shadow-lg">
-                <Image
-                  className="h-full w-full object-cover"
-                  src={model.user?.avatar?.url || '/images/avatar.jpg'}
-                  width={256}
-                  height={256}
-                  alt="avatar"
-                  unoptimized={!model.user?.avatar?.url?.startsWith('https')}
-                />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-70" />
-                {model.isOwnProfile && (
-                  <Button
-                    onClick={() => model.avatar.modal.open()}
-                    size="sm"
-                    variant="secondary"
-                    className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/20 bg-black/80 px-4 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-100 hover:bg-black">
-                    Змінити аватар
-                  </Button>
+      <div className={cn(PAGE_GUTTER_CLASS_NAME, 'pt-3 pb-10 sm:pt-4 lg:pb-14')}>
+        <div className={PAGE_WIDTH_CLASS_NAME}>
+          {user ? (
+            <>
+              <ProfileHero
+                model={model}
+                user={user}
+                onMessage={() =>
+                  router.push(`${ROUTES.user.profile}?tab=${ProfileTab.CHAT}&userId=${encodeURIComponent(user.id)}`)
+                }
+              />
+
+              <ProfileTabs
+                tab={activeTab}
+                isOwnProfile={model.isOwnProfile}
+                squadCount={model.isOwnProfile ? getSquadCount(user) : 0}
+                activeClassName={theme.border}
+                countClassName={theme.text}
+                onChange={nextTab => void setTab(nextTab)}
+              />
+
+              <div
+                id="profile-panel"
+                role="tabpanel"
+                aria-labelledby={`profile-tab-${activeTab}`}
+                style={chatTop ? ({ '--profile-chat-top': `${chatTop}px` } as CSSProperties) : undefined}>
+                {activeTab === ProfileTab.PROFILE && (
+                  <ProfileOverview model={model} user={user} onOpenStats={() => void setTab(ProfileTab.STATS)} />
+                )}
+                {activeTab === ProfileTab.STATS && (
+                  <Stats key={user.id} model={model.stats} user={user} isOwnProfile={model.isOwnProfile} />
+                )}
+                {activeTab === ProfileTab.SQUAD && <UserSquad user={user} onSquadChanged={refreshOwnUser} />}
+                {activeTab === ProfileTab.CHAT && (
+                  <ProfileChat
+                    initialUserId={chatUserId ?? undefined}
+                    activeClassName={theme.active}
+                    onInitialUserHandled={() => {
+                      setChatUserId(null);
+                    }}
+                  />
+                )}
+                {activeTab === ProfileTab.SETTINGS && (
+                  <ProfileSettings
+                    model={model}
+                    user={user}
+                    section={settingsSection}
+                    onSteamDisconnected={handleSteamDisconnected}
+                  />
                 )}
               </div>
-
-              {(model.user?.achievements as Achievement[] | undefined)?.length ? (
-                <div className="flex w-full flex-col gap-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">Нагороди</span>
-                  <UserAchievements achievements={model.user?.achievements as Achievement[] | undefined} />
-                </div>
-              ) : null}
-
-              {!model.isOwnProfile && (
-                <>
-                  <ProfileSidebar
-                    tab={activeTab}
-                    setTab={setTab}
-                    isOwnProfile={model.isOwnProfile}
-                    onMessage={
-                      otherUserId
-                        ? () =>
-                            router.push(
-                              `${ROUTES.user.profile}?tab=${ProfileTab.CHAT}&userId=${encodeURIComponent(otherUserId)}`,
-                            )
-                        : undefined
-                    }
-                  />
-
-                  {model.user && hasAnyUserAdminAction(getUserAdminActionsAvailability(model.user)) && (
-                    <ProfileSidebarCard title="Дії">
-                      <UserAdminActionsButtons user={model.user} model={model.adminActions} variant="ghost" size="xs" />
-                    </ProfileSidebarCard>
-                  )}
-                </>
-              )}
-
-              {model.isOwnProfile && <ProfileSidebar tab={tab} setTab={setTab} isOwnProfile={model.isOwnProfile} />}
-            </div>
-
-            {/* Right column: tab content */}
-            <div className="flex min-w-0 flex-1 flex-col gap-4 border-t border-white/10 pt-4 lg:min-w-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-              <View.Condition if={activeTab === ProfileTab.PROFILE}>
-                <div className="flex flex-col gap-5">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">
-                      Основна інформація
-                    </span>
-                    {model.isOwnProfile ? (
-                      <ProfileNickname user={model.user} model={model.nickname} />
-                    ) : (
-                      <div className="flex items-center gap-2 text-lg font-semibold text-white">
-                        <UserIcon className="size-5 text-primary" />
-                        <UserNicknameText
-                          user={model.user}
-                          tag={model?.user?.squad?.tag}
-                          sideType={model?.user?.squad?.side?.type}
-                          link={false}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <View.Condition if={model.isOwnProfile}>
-                    <InfoTile
-                      icon={<IdCardIcon className="size-4" />}
-                      title="Steam ID"
-                      description={
-                        <ProfileSteamConnect
-                          user={model.user}
-                          disconnectModel={model.steamDisconnect}
-                          onChanged={() => model.init(undefined, { refresh: true })}
-                        />
-                      }
-                    />
-                  </View.Condition>
-
-                  <View.Condition if={model.canSeeOtherUserSteamId}>
-                    <InfoTile
-                      icon={<IdCardIcon className="size-4" />}
-                      title="Steam ID"
-                      description={
-                        model.user?.steamId ? (
-                          <a
-                            href={`https://steamcommunity.com/profiles/${model.user.steamId}`}
-                            target="_blank"
-                            rel="noopener noreferrer">
-                            {model.user.steamId}
-                          </a>
-                        ) : (
-                          'Не підключено'
-                        )
-                      }
-                    />
-                  </View.Condition>
-
-                  <div className="grid gap-3 text-sm text-zinc-200 sm:grid-cols-2">
-                    <InfoTile
-                      icon={<ShieldUserIcon className="size-4" />}
-                      title="Ролі"
-                      description={<UserRoleText roles={model.user?.roles} />}
-                    />
-                    <InfoTile
-                      icon={<ActivityIcon className="size-4" />}
-                      title="Статус"
-                      description={
-                        <UserStatusText
-                          status={model.user?.status}
-                          bannedUntil={model.user?.bannedUntil as Date | null | undefined}
-                          banReason={model.user?.banReason}
-                        />
-                      }
-                    />
-
-                    {model.isOwnProfile && (
-                      <InfoTile
-                        className="sm:col-span-2"
-                        icon={<MailIcon className="size-4" />}
-                        title="Електронна пошта"
-                        description={
-                          model.user?.email ? (
-                            <RevealableBlurredText toggleAriaLabel="Показати або приховати електронну пошту">
-                              {model.user.email}
-                            </RevealableBlurredText>
-                          ) : (
-                            '—'
-                          )
-                        }
-                      />
-                    )}
-
-                    <InfoTile
-                      className="sm:col-span-2"
-                      icon={<SendIcon className="size-4" />}
-                      title="Соціальні мережі"
-                      description={
-                        <ChangeSocials
-                          className="mt-1"
-                          user={model.user}
-                          isLoading={model.socialsLoader.isLoading}
-                          readonly={!model.isOwnProfile}
-                          onChange={changes => {
-                            if (Object.keys(changes).length === 0) return;
-
-                            model.updateUser(changes);
-                          }}
-                        />
-                      }
-                    />
-                  </div>
-
-                  <UserHistorySection userId={model.user?.id} />
-                </div>
-              </View.Condition>
-
-              <View.Condition if={activeTab === ProfileTab.STATS}>
-                <Stats model={model.stats} user={model.user} isOwnProfile={model.isOwnProfile} />
-              </View.Condition>
-
-              {model.isOwnProfile && (
-                <>
-                  <View.Condition if={tab === 'squad'}>
-                    <div className="flex flex-col gap-3">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">
-                        Мій загін
-                      </span>
-                      <UserSquad user={model.user} onSquadChanged={() => model.init(undefined, { refresh: true })} />
-                    </div>
-                  </View.Condition>
-
-                  <View.Condition if={tab === 'security'}>
-                    <div className="flex min-w-0 flex-col gap-5">
-                      <section className="flex min-w-0 flex-col gap-3">
-                        <h2 className="text-sm font-semibold text-white">Змінити пароль</h2>
-                        <ChangePassword user={model.user} />
-                      </section>
-
-                      <section className="flex min-w-0 flex-col gap-3 border-t border-white/10 pt-5">
-                        <div className="flex flex-col gap-0.5">
-                          <h2 className="text-sm font-semibold text-white">Двофакторна автентифікація</h2>
-                          <p className="text-xs text-zinc-500">Google Authenticator, Authy та інші TOTP-застосунки.</p>
-                        </div>
-                        <ManageTwoFactor
-                          onStatusChange={enabled => {
-                            if (model.user) {
-                              model.user.twoFactorEnabled = enabled;
-                            }
-                          }}
-                        />
-                      </section>
-
-                      <section className="flex min-w-0 flex-col gap-3 border-t border-white/10 pt-5">
-                        <div className="flex flex-col gap-0.5">
-                          <h2 className="text-sm font-semibold text-white">Активні сесії</h2>
-                          <p className="text-xs text-zinc-500">
-                            Завершіть інші входи. Поточну сесію завершити не можна.
-                          </p>
-                        </div>
-                        <ManageSessions />
-                      </section>
-                    </div>
-                  </View.Condition>
-
-                  <View.Condition if={tab === 'apps'}>
-                    <div className="flex min-w-0 flex-col gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <h2 className="text-sm font-semibold text-white">Підключені додатки</h2>
-                        <p className="text-xs text-zinc-500">
-                          Сайти, у які ви входили через VTG. Після відкликання додаток одразу втрачає доступ, а
-                          наступний вхід знову попросить дозволу.
-                        </p>
-                      </div>
-                      <ConnectedApps />
-                    </div>
-                  </View.Condition>
-
-                  <View.Condition if={tab === 'notifications'}>
-                    <div className="flex flex-col gap-3">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-500">
-                        Нотифікації
-                      </span>
-                      <NotificationPreferences />
-                    </div>
-                  </View.Condition>
-
-                  <View.Condition if={tab === 'chat'}>
-                    <ProfileChat
-                      initialUserId={chatUserId ?? undefined}
-                      onInitialUserHandled={() => {
-                        setChatUserId(null);
-                      }}
-                    />
-                  </View.Condition>
-                </>
-              )}
-            </div>
-          </div>
-        </Preloader>
+            </>
+          ) : model.notFound ? (
+            <EmptyState title="Гравця не знайдено" description="Можливо, позивний змінився або посилання неправильне.">
+              <Button asChild className={BUTTON_CLASS_NAME}>
+                <Link href={ROUTES.squads}>До загонів</Link>
+              </Button>
+            </EmptyState>
+          ) : model.failed ? (
+            <EmptyState title="Не вдалося завантажити профіль" description="Перевірте з’єднання та спробуйте ще раз.">
+              <Button className={BUTTON_CLASS_NAME} onClick={() => void model.init(userIdOrNickname)}>
+                Спробувати ще раз
+              </Button>
+            </EmptyState>
+          ) : (
+            <ProfileSkeleton />
+          )}
+        </div>
       </div>
     </>
   );

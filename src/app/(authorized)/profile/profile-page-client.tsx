@@ -15,7 +15,7 @@ const ProfilePageClient = observer(({ initialUser }: { initialUser: User }) => {
   }, [initialUser]);
 
   return (
-    <Layout>
+    <Layout className="relative isolate flex-1">
       <UserProfile model={profilePageState.profile} />
     </Layout>
   );

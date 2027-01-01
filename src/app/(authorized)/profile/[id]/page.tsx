@@ -38,7 +38,7 @@ const UserProfilePage = observer(() => {
   }
 
   return (
-    <Layout>
+    <Layout className="relative isolate flex-1">
       <UserProfile userIdOrNickname={userIdOrNickname} model={userProfilePageState.userProfile} />
     </Layout>
   );
