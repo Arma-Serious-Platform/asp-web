@@ -1,539 +1,311 @@
-import dayjs from 'dayjs';
-import { makeAutoObservable } from 'mobx';
+import { makeAutoObservable, runInAction } from 'mobx';
 import toast from 'react-hot-toast';
 
-import { headquartersApi, squadsApi } from '@/shared/sdk';
+import { headquartersApi, squadsApi, weekendsApi } from '@/shared/sdk';
 import {
-  HeadquartersComment,
+  Game,
   HeadquartersGamePlan,
-  HeadquartersGamePlanListItem,
   HeadquartersSlot,
-  MissionCommentMessage,
+  HeadquartersSquadShort,
+  MissionVersionSlots,
   SideType,
   Squad,
 } from '@/shared/sdk/types';
 
-export const ARCHIVE_PLANS_PAGE_SIZE = 8;
+import {
+  groupByDay,
+  groupByWeek,
+  hasSquad,
+  HqPlan,
+  HqPlanListItem,
+  isFullPlan,
+  isListedPlan,
+  isPastPlan,
+} from './plan-helpers';
 
-export type SlotDraftField = keyof Pick<
-  HeadquartersSlot,
-  'name' | 'weaponry' | 'slotCount' | 'spawnPoint' | 'comment'
->;
-export type SlotDrafts = Record<string, Partial<Record<SlotDraftField, string>>>;
-export type WantedSlotOverrides = Record<string, boolean>;
-export type PlanTimeCategory = 'today' | 'tomorrow' | 'future' | 'archive';
+const PAST_WEEKS_STEP = 3;
 
-const areSamePayload = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+type SlotRequest = () => Promise<{ data: HeadquartersSlot }>;
 
-export const getPlanTimeCategory = (date?: string | null): PlanTimeCategory | null => {
-  if (!date || !dayjs(date).isValid()) {
-    return null;
-  }
+const toggleSquad = (squads: HeadquartersSquadShort[], squad: HeadquartersSquadShort) =>
+  hasSquad(squads, squad.id) ? squads.filter(({ id }) => id !== squad.id) : [...squads, squad];
 
-  const planDate = dayjs(date).startOf('day');
-  const today = dayjs().startOf('day');
+const fetchPlan = async (planId: string): Promise<HqPlan> => {
+  const { data } = await headquartersApi.findHeadquartersPlanById(planId);
+  if (!isFullPlan(data)) throw new Error(`Headquarters plan ${planId} has no game`);
 
-  if (planDate.isSame(today)) {
-    return 'today';
-  }
-
-  if (planDate.isSame(today.add(1, 'day'))) {
-    return 'tomorrow';
-  }
-
-  if (planDate.isAfter(today)) {
-    return 'future';
-  }
-
-  return 'archive';
+  return data;
 };
 
-class HqPlansState {
+export class HqPlansState {
   constructor() {
-    makeAutoObservable(this);
-  }
-
-  isLoading = false;
-  plans: HeadquartersGamePlanListItem[] = [];
-  selectedPlan: HeadquartersGamePlan | null = null;
-  isSelectedPlanLoading = false;
-  private requestedPlanId: string | null = null;
-  visibleArchiveCount = ARCHIVE_PLANS_PAGE_SIZE;
-  squadsById: Record<string, Squad> = {};
-  isSlotsOpen = true;
-  comments: HeadquartersComment[] = [];
-  isCommentsLoading = false;
-  isCommentSending = false;
-  slotDrafts: SlotDrafts = {};
-  planUrlDraft: string | null = null;
-  wantedSlotOverrides: WantedSlotOverrides = {};
-  wantedSlotOverrideTimeouts: Record<string, number> = {};
-
-  getPlanGameDate = (plan: HeadquartersGamePlanListItem) => plan.game?.date ?? null;
-
-  private sortPlansByGameDateAsc = (a: HeadquartersGamePlanListItem, b: HeadquartersGamePlanListItem) =>
-    dayjs(this.getPlanGameDate(a)).valueOf() - dayjs(this.getPlanGameDate(b)).valueOf();
-
-  private sortPlansByGameDateDesc = (a: HeadquartersGamePlanListItem, b: HeadquartersGamePlanListItem) =>
-    dayjs(this.getPlanGameDate(b)).valueOf() - dayjs(this.getPlanGameDate(a)).valueOf();
-
-  get todayPlans() {
-    return this.plans
-      .filter(plan => getPlanTimeCategory(this.getPlanGameDate(plan)) === 'today')
-      .sort(this.sortPlansByGameDateAsc);
-  }
-
-  get tomorrowPlans() {
-    return this.plans
-      .filter(plan => getPlanTimeCategory(this.getPlanGameDate(plan)) === 'tomorrow')
-      .sort(this.sortPlansByGameDateAsc);
-  }
-
-  get futurePlans() {
-    return this.plans
-      .filter(plan => getPlanTimeCategory(this.getPlanGameDate(plan)) === 'future')
-      .sort(this.sortPlansByGameDateAsc);
-  }
-
-  get archivePlans() {
-    return this.plans
-      .filter(plan => getPlanTimeCategory(this.getPlanGameDate(plan)) === 'archive')
-      .sort(this.sortPlansByGameDateDesc);
-  }
-
-  get visibleArchivePlans() {
-    return this.archivePlans.slice(0, this.visibleArchiveCount);
-  }
-
-  get hasMoreArchivePlans() {
-    return this.visibleArchiveCount < this.archivePlans.length;
-  }
-
-  get hasAnyPlans() {
-    return (
-      this.todayPlans.length > 0 ||
-      this.tomorrowPlans.length > 0 ||
-      this.futurePlans.length > 0 ||
-      this.archivePlans.length > 0
-    );
-  }
-
-  getPlanListItemById = (planId?: string) => this.plans.find(plan => plan.id === planId) ?? null;
-
-  resetPlanDrafts = () => {
-    this.planUrlDraft = null;
-    this.slotDrafts = {};
-    this.wantedSlotOverrides = {};
-  };
-
-  clearWantedSlotOverrideTimeouts = () => {
-    Object.values(this.wantedSlotOverrideTimeouts).forEach(timeoutId => {
-      window.clearTimeout(timeoutId);
+    makeAutoObservable<HqPlansState, 'pendingSlots' | 'savedSlots' | 'slotQueue'>(this, {
+      pendingSlots: false,
+      savedSlots: false,
+      slotQueue: false,
     });
-    this.wantedSlotOverrideTimeouts = {};
-  };
+  }
 
-  load = async (currentSide?: SideType) => {
-    if (!currentSide) {
-      return;
-    }
+  status: 'loading' | 'ready' | 'error' = 'loading';
+  list: HqPlanListItem[] = [];
+  /** Повні плани за id: усі майбутні та відкриті минулі. */
+  details: Record<string, HqPlan> = {};
+  failedPlanId: string | null = null;
+  squads: Squad[] = [];
+  /** Слоти всіх сторін місії за id гри. */
+  missionSlots: Record<string, MissionVersionSlots> = {};
+  failedMissionSlotsId: string | null = null;
+  visiblePastWeeks = PAST_WEEKS_STEP;
+  isPlanUpdating = false;
 
-    this.isLoading = true;
+  /** Зміни слотів ідуть на сервер по черзі, щоб відповіді не перегнали одна одну. */
+  private slotQueue: Promise<unknown> = Promise.resolve();
+  /** Скільки змін кожного слота ще чекає на відповідь. */
+  private pendingSlots = new Map<string, number>();
+  /** Слоти в тому вигляді, в якому їх востаннє зберіг сервер. */
+  private savedSlots = new Map<string, HeadquartersSlot>();
+
+  get upcomingDays() {
+    return groupByDay(this.list.filter(plan => !isPastPlan(plan)));
+  }
+
+  get pastWeeks() {
+    return groupByWeek(this.list.filter(isPastPlan)).reverse();
+  }
+
+  get nearestPlanId(): string | undefined {
+    return this.upcomingDays[0]?.plans[0].id;
+  }
+
+  getSquadLogo = (squadId: string) => this.squads.find(squad => squad.id === squadId)?.logo?.url;
+
+  load = async (sideType: SideType) => {
+    this.status = 'loading';
 
     try {
-      const [plansRes, squadsRes] = await Promise.all([
+      const [plans, squads] = await Promise.all([
         headquartersApi.findHeadquartersPlans({ take: 200, skip: 0 }),
         squadsApi.findSquads({ take: 1000, skip: 0 }),
       ]);
+      const list = (plans.data.data ?? []).filter(isListedPlan).filter(plan => plan.side?.type === sideType);
+      const upcoming = await Promise.all(list.filter(plan => !isPastPlan(plan)).map(plan => fetchPlan(plan.id)));
 
-      const squads = squadsRes.data.data ?? [];
-      this.squadsById = Object.fromEntries(squads.map(squad => [squad.id, squad]));
-
-      this.plans = (plansRes.data.data ?? []).filter(plan => plan.side?.type === currentSide);
-      this.visibleArchiveCount = ARCHIVE_PLANS_PAGE_SIZE;
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося завантажити плани штабу');
-    } finally {
-      this.isLoading = false;
-    }
-  };
-
-  loadPlan = async (planId?: string) => {
-    this.requestedPlanId = planId ?? null;
-
-    if (!planId) {
-      this.selectedPlan = null;
-      this.isSelectedPlanLoading = false;
-      return;
-    }
-
-    if (this.selectedPlan?.id !== planId) {
-      this.selectedPlan = null;
-    }
-
-    this.isSelectedPlanLoading = true;
-
-    try {
-      const { data } = await headquartersApi.findHeadquartersPlanById(planId);
-
-      // Drop the response if the user already navigated to another plan.
-      if (this.requestedPlanId !== planId) {
-        return;
-      }
-
-      this.selectedPlan = data;
-    } catch (error) {
-      if (this.requestedPlanId !== planId) {
-        return;
-      }
-
-      console.error(error);
-      toast.error('Не вдалося завантажити план');
-    } finally {
-      if (this.requestedPlanId === planId) {
-        this.isSelectedPlanLoading = false;
-      }
-    }
-  };
-
-  loadMoreArchivePlans = () => {
-    this.visibleArchiveCount = Math.min(this.visibleArchiveCount + ARCHIVE_PLANS_PAGE_SIZE, this.archivePlans.length);
-  };
-
-  ensureArchivePlanVisible = (planId?: string) => {
-    if (!planId) {
-      return;
-    }
-
-    const archiveIndex = this.archivePlans.findIndex(plan => plan.id === planId);
-    if (archiveIndex === -1) {
-      return;
-    }
-
-    this.visibleArchiveCount = Math.max(this.visibleArchiveCount, archiveIndex + 1);
-  };
-
-  replacePlan = (nextPlan: HeadquartersGamePlan) => {
-    if (nextPlan.hqSquad) {
-      this.squadsById = {
-        ...this.squadsById,
-        [nextPlan.hqSquad.id]: {
-          ...this.squadsById[nextPlan.hqSquad.id],
-          ...nextPlan.hqSquad,
-        } as Squad,
-      };
-    }
-
-    if (this.selectedPlan?.id === nextPlan.id && !areSamePayload(this.selectedPlan, nextPlan)) {
-      this.selectedPlan = nextPlan;
-    }
-
-    // The list keeps its lightweight shape; only patch the fields it renders.
-    this.plans = this.plans.map(item => {
-      if (item.id !== nextPlan.id) {
-        return item;
-      }
-
-      const patched: HeadquartersGamePlanListItem = {
-        ...item,
-        gameCommanderId: nextPlan.gameCommanderId,
-        gameCommander: nextPlan.gameCommander,
-        hqSquadId: nextPlan.hqSquadId,
-        hqSquad: nextPlan.hqSquad,
-        side: nextPlan.side ?? item.side,
-      };
-
-      return areSamePayload(item, patched) ? item : patched;
-    });
-  };
-
-  replaceSlot = (slot: HeadquartersSlot) => {
-    const plan = this.selectedPlan;
-    if (!plan) {
-      return;
-    }
-
-    const slotIndex = plan.slots.findIndex(item => item.id === slot.id);
-    if (slotIndex === -1 || areSamePayload(plan.slots[slotIndex], slot)) {
-      return;
-    }
-
-    const slots = [...plan.slots];
-    slots[slotIndex] = slot;
-
-    this.selectedPlan = {
-      ...plan,
-      slots,
-    };
-  };
-
-  setSlotDraft = (slotId: string, field: SlotDraftField, value: string) => {
-    this.slotDrafts = {
-      ...this.slotDrafts,
-      [slotId]: {
-        ...this.slotDrafts[slotId],
-        [field]: value,
-      },
-    };
-  };
-
-  clearSlotDrafts = (slotId: string, fields: SlotDraftField[]) => {
-    const current = this.slotDrafts[slotId];
-    if (!current) {
-      return;
-    }
-
-    const next = { ...current };
-    fields.forEach(field => {
-      delete next[field];
-    });
-
-    if (Object.keys(next).length === 0) {
-      const { [slotId]: _removed, ...rest } = this.slotDrafts;
-      this.slotDrafts = rest;
-      return;
-    }
-
-    this.slotDrafts = {
-      ...this.slotDrafts,
-      [slotId]: next,
-    };
-  };
-
-  getSlotTextDraft = (slot: HeadquartersSlot, field: Exclude<SlotDraftField, 'slotCount'>) =>
-    this.slotDrafts[slot.id]?.[field] ?? slot[field] ?? '';
-
-  getSlotNazvaDraft = (slot: HeadquartersSlot) => {
-    if (this.slotDrafts[slot.id]?.name !== undefined) {
-      return this.slotDrafts[slot.id]?.name ?? '';
-    }
-
-    return [slot.name, slot.weaponry].filter(Boolean).join(' | ');
-  };
-
-  getSlotCountDraft = (slot: HeadquartersSlot) =>
-    this.slotDrafts[slot.id]?.slotCount ?? String(Math.min(99, Math.max(0, Number(slot.slotCount) || 0)));
-
-  updateSlotField = async (
-    slotId: string,
-    dto: Parameters<typeof headquartersApi.updateHeadquartersSlot>[1],
-    draftFields: SlotDraftField[] = Object.keys(dto) as SlotDraftField[],
-  ) => {
-    try {
-      const { data } = await headquartersApi.updateHeadquartersSlot(slotId, dto);
-      this.replaceSlot(data);
-      this.clearSlotDrafts(slotId, draftFields);
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося оновити слот');
-    }
-  };
-
-  updatePlanUrl = async (planId: string, value: string) => {
-    try {
-      const { data } = await headquartersApi.updateHeadquartersPlan(planId, { planUrl: value || null });
-      this.replacePlan(data);
-      this.planUrlDraft = null;
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося оновити посилання на план');
-    }
-  };
-
-  getSquadOptions = (currentSide?: SideType) =>
-    Object.values(this.squadsById)
-      .filter(squad => squad.side?.type === currentSide)
-      .map(squad => ({
-        value: squad.id,
-        label: squad.tag,
-      }));
-
-  syncAssignedSquads = async (slot: HeadquartersSlot, nextSquadIds: string[]) => {
-    const currentSquadIds = slot.assignedSquads.map(squad => squad.id);
-    const toAssign = nextSquadIds.filter(id => !currentSquadIds.includes(id));
-    const toUnassign = currentSquadIds.filter(id => !nextSquadIds.includes(id));
-
-    try {
-      let latestSlot = slot;
-
-      for (const squadId of toAssign) {
-        const { data } = await headquartersApi.assignHeadquartersSlotSquad(slot.id, { squadId });
-        latestSlot = data;
-      }
-
-      for (const squadId of toUnassign) {
-        const { data } = await headquartersApi.unassignHeadquartersSlotSquad(slot.id, { squadId });
-        latestSlot = data;
-      }
-
-      this.replaceSlot(latestSlot);
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося оновити бронювання');
-    }
-  };
-
-  clearWantedSlotOverride = (slotId: string) => {
-    const timeoutId = this.wantedSlotOverrideTimeouts[slotId];
-    if (timeoutId) {
-      window.clearTimeout(timeoutId);
-      delete this.wantedSlotOverrideTimeouts[slotId];
-    }
-
-    if (!(slotId in this.wantedSlotOverrides)) {
-      return;
-    }
-
-    const next = { ...this.wantedSlotOverrides };
-    delete next[slotId];
-    this.wantedSlotOverrides = next;
-  };
-
-  scheduleWantedSlotOverrideClear = (slotId: string) => {
-    const existingTimeoutId = this.wantedSlotOverrideTimeouts[slotId];
-    if (existingTimeoutId) {
-      window.clearTimeout(existingTimeoutId);
-    }
-
-    this.wantedSlotOverrideTimeouts[slotId] = window.setTimeout(() => {
-      this.clearWantedSlotOverride(slotId);
-    }, 500);
-  };
-
-  getWantedSquadsForSlot = (slot: HeadquartersSlot, currentSquad?: Squad | null) => {
-    const override = this.wantedSlotOverrides[slot.id];
-    if (override === undefined || !currentSquad) {
-      return slot.wantedSquads;
-    }
-
-    const hasCurrentSquad = slot.wantedSquads.some(squad => squad.id === currentSquad.id);
-
-    if (override) {
-      return hasCurrentSquad
-        ? slot.wantedSquads
-        : [
-            ...slot.wantedSquads,
-            {
-              id: currentSquad.id,
-              name: currentSquad.name,
-              tag: currentSquad.tag,
-              logo: currentSquad.logo,
-            },
-          ];
-    }
-
-    return slot.wantedSquads.filter(squad => squad.id !== currentSquad.id);
-  };
-
-  loadComments = async (gamePlanId: string) => {
-    this.isCommentsLoading = true;
-
-    try {
-      const { data } = await headquartersApi.findHeadquartersComments(gamePlanId, { take: 100, skip: 0 });
-      this.comments = [...(data.data ?? [])].sort(
-        (left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime(),
-      );
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося завантажити коментарі');
-    } finally {
-      this.isCommentsLoading = false;
-    }
-  };
-
-  confirmDeleteHeadquartersComment = async (commentId: string) => {
-    try {
-      await headquartersApi.deleteHeadquartersComment(commentId);
-      this.comments = this.comments.filter(item => item.id !== commentId);
-      toast.success('Коментар видалено');
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося видалити коментар');
-      throw error;
-    }
-  };
-
-  createComment = async (gamePlanId: string, message: MissionCommentMessage, attachments: File[] = []) => {
-    this.isCommentSending = true;
-
-    try {
-      const { data } = await headquartersApi.createHeadquartersComment(gamePlanId, { message, attachments });
-      this.comments = this.comments.some(item => item.id === data.id) ? this.comments : [...this.comments, data];
-    } catch (error) {
-      console.error(error);
-      toast.error('Не вдалося додати коментар');
-      throw error;
-    } finally {
-      this.isCommentSending = false;
-    }
-  };
-
-  updateComment = async (
-    commentId: string,
-    payload: {
-      lexicalState: MissionCommentMessage;
-      attachments: File[];
-      removedAttachmentIds: string[];
-    },
-  ) => {
-    this.isCommentSending = true;
-
-    try {
-      const { data } = await headquartersApi.updateHeadquartersComment(commentId, {
-        message: payload.lexicalState,
-        attachments: payload.attachments,
-        removedAttachmentIds: payload.removedAttachmentIds,
+      runInAction(() => {
+        this.list = list;
+        this.squads = (squads.data.data ?? []).filter(squad => squad.side?.type === sideType);
+        this.details = Object.fromEntries(upcoming.map(plan => [plan.id, plan]));
+        this.status = 'ready';
       });
-      this.comments = this.comments.map(item => (item.id === data.id ? data : item));
-      toast.success('Коментар оновлено');
     } catch (error) {
       console.error(error);
-      toast.error('Не вдалося оновити коментар');
-      throw error;
-    } finally {
-      this.isCommentSending = false;
+      runInAction(() => {
+        this.status = 'error';
+      });
     }
   };
 
-  assignCommander = async (planId: string) => {
-    const { data } = await headquartersApi.assignHeadquartersCommander(planId);
-    this.replacePlan(data);
+  loadPlan = async (planId: string) => {
+    this.failedPlanId = null;
+
+    try {
+      const plan = await fetchPlan(planId);
+
+      runInAction(() => {
+        this.details[planId] = plan;
+      });
+    } catch (error) {
+      console.error(error);
+      runInAction(() => {
+        this.failedPlanId = planId;
+      });
+    }
   };
 
-  unassignCommander = async (planId: string) => {
-    const { data } = await headquartersApi.unassignHeadquartersCommander(planId);
-    this.replacePlan(data);
+  /** Поки не було з'єднання, зміни інших не приходили. */
+  refresh = async () => {
+    const results = await Promise.allSettled(Object.keys(this.details).map(fetchPlan));
+
+    for (const result of results) {
+      if (result.status === 'fulfilled') this.replacePlan(result.value);
+    }
   };
 
-  assignHqSquad = async (planId: string) => {
-    const { data } = await headquartersApi.assignHeadquartersHqSquad(planId);
-    this.replacePlan(data);
+  /** Минулі плани завантажуються, коли їх відкривають. Рядок відкритого плану має бути видно у списку. */
+  openPlan = (planId: string) => {
+    if (!this.details[planId]) void this.loadPlan(planId);
+
+    const week = this.pastWeeks.findIndex(({ plans }) => plans.some(plan => plan.id === planId));
+    this.visiblePastWeeks = Math.max(this.visiblePastWeeks, week + 1);
   };
 
-  unassignHqSquad = async (planId: string) => {
-    const { data } = await headquartersApi.unassignHeadquartersHqSquad(planId);
-    this.replacePlan(data);
+  showMorePastWeeks = () => {
+    this.visiblePastWeeks += PAST_WEEKS_STEP;
   };
 
-  toggleWantedSlot = async (slot: HeadquartersSlot, nextWantedState: boolean) => {
-    this.wantedSlotOverrides = {
-      ...this.wantedSlotOverrides,
-      [slot.id]: nextWantedState,
+  loadMissionSlots = async (game: Game) => {
+    if (this.missionSlots[game.id]) return;
+    this.failedMissionSlotsId = null;
+
+    try {
+      const { data } = await weekendsApi.findWeekendById(game.weekendId);
+
+      runInAction(() => {
+        for (const { id, missionVersion } of data.games ?? []) {
+          this.missionSlots[id] = missionVersion.slots ?? { attack: [], defense: [], friendly: [] };
+        }
+      });
+    } catch (error) {
+      console.error(error);
+      runInAction(() => {
+        this.failedMissionSlotsId = game.id;
+      });
+    }
+  };
+
+  replacePlan = (plan: HeadquartersGamePlan) => {
+    if (!plan?.id || !isFullPlan(plan)) return;
+
+    if (this.details[plan.id]) this.details[plan.id] = plan;
+
+    this.list = this.list.map(item =>
+      item.id === plan.id
+        ? {
+            ...item,
+            gameCommanderId: plan.gameCommanderId,
+            gameCommander: plan.gameCommander,
+            hqSquadId: plan.hqSquadId,
+            hqSquad: plan.hqSquad,
+          }
+        : item,
+    );
+  };
+
+  private replaceSlot = (slot: HeadquartersSlot) => {
+    const plan = Object.values(this.details).find(({ slots }) => slots.some(({ id }) => id === slot.id));
+    if (!plan) return;
+
+    this.details[plan.id] = { ...plan, slots: plan.slots.map(item => (item.id === slot.id ? slot : item)) };
+  };
+
+  /** Слот змінив хтось інший. Поки чекаємо на відповідь щодо власної зміни, новіші дані прийдуть у ній. */
+  receiveSlot = (slot: HeadquartersSlot) => {
+    if (slot?.id && !this.pendingSlots.has(slot.id)) this.replaceSlot(slot);
+  };
+
+  /** Показує зміну одразу, а після відповіді сервера бере слот із неї. */
+  private changeSlot = async (
+    planId: string,
+    slot: HeadquartersSlot,
+    patch: Partial<HeadquartersSlot>,
+    request: SlotRequest,
+    errorMessage: string,
+  ): Promise<boolean> => {
+    if (!this.pendingSlots.has(slot.id)) this.savedSlots.set(slot.id, slot);
+    this.replaceSlot({ ...slot, ...patch });
+    this.pendingSlots.set(slot.id, (this.pendingSlots.get(slot.id) ?? 0) + 1);
+
+    const response = this.slotQueue.then(request);
+    this.slotQueue = response.catch(() => undefined);
+
+    const finish = () => {
+      const left = (this.pendingSlots.get(slot.id) ?? 1) - 1;
+
+      if (left > 0) this.pendingSlots.set(slot.id, left);
+      else this.pendingSlots.delete(slot.id);
     };
 
     try {
-      const { data } = nextWantedState
-        ? await headquartersApi.assignHeadquartersSlotWantedSquad(slot.id)
-        : await headquartersApi.unassignHeadquartersSlotWantedSquad(slot.id);
-      this.replaceSlot(data);
-      this.scheduleWantedSlotOverrideClear(slot.id);
+      const { data } = await response;
+      finish();
+      this.savedSlots.set(slot.id, data);
+      this.receiveSlot(data);
+      return true;
     } catch (error) {
-      this.clearWantedSlotOverride(slot.id);
+      finish();
       console.error(error);
-      toast.error('Не вдалося змінити список бажаючих');
+      toast.error(errorMessage);
+      // Без зв'язку план не перезавантажиться, тож незбережене прибираємо одразу.
+      const saved = this.savedSlots.get(slot.id);
+      if (saved) this.receiveSlot(saved);
+      void this.loadPlan(planId);
+      return false;
     }
   };
-}
 
-export { HqPlansState };
+  toggleAssignedSquad = (planId: string, slot: HeadquartersSlot, squad: HeadquartersSquadShort) => {
+    const dto = { squadId: squad.id };
+    const request = hasSquad(slot.assignedSquads, squad.id)
+      ? () => headquartersApi.unassignHeadquartersSlotSquad(slot.id, dto)
+      : () => headquartersApi.assignHeadquartersSlotSquad(slot.id, dto);
+
+    return this.changeSlot(
+      planId,
+      slot,
+      { assignedSquads: toggleSquad(slot.assignedSquads, squad) },
+      request,
+      'Не вдалося змінити розподіл',
+    );
+  };
+
+  toggleWantedSquad = (planId: string, slot: HeadquartersSlot, squad: HeadquartersSquadShort) => {
+    const request = hasSquad(slot.wantedSquads, squad.id)
+      ? () => headquartersApi.unassignHeadquartersSlotWantedSquad(slot.id)
+      : () => headquartersApi.assignHeadquartersSlotWantedSquad(slot.id);
+
+    return this.changeSlot(
+      planId,
+      slot,
+      { wantedSquads: toggleSquad(slot.wantedSquads, squad) },
+      request,
+      'Не вдалося змінити список бажаючих',
+    );
+  };
+
+  updateSlotText = (planId: string, slot: HeadquartersSlot, field: 'spawnPoint' | 'comment', value: string) => {
+    const dto = { [field]: value || null };
+
+    return this.changeSlot(
+      planId,
+      slot,
+      dto,
+      () => headquartersApi.updateHeadquartersSlot(slot.id, dto),
+      'Не вдалося оновити слот',
+    );
+  };
+
+  private updatePlan = async (request: () => Promise<{ data: HeadquartersGamePlan }>, errorMessage: string) => {
+    this.isPlanUpdating = true;
+
+    try {
+      const { data } = await request();
+      this.replacePlan(data);
+      return true;
+    } catch (error) {
+      console.error(error);
+      toast.error(errorMessage);
+      return false;
+    } finally {
+      runInAction(() => {
+        this.isPlanUpdating = false;
+      });
+    }
+  };
+
+  updatePlanUrl = (planId: string, value: string) =>
+    this.updatePlan(
+      () => headquartersApi.updateHeadquartersPlan(planId, { planUrl: value || null }),
+      'Не вдалося оновити посилання на план',
+    );
+
+  assignCommander = (planId: string) =>
+    this.updatePlan(() => headquartersApi.assignHeadquartersCommander(planId), 'Не вдалося призначити командира');
+
+  unassignCommander = (planId: string) =>
+    this.updatePlan(() => headquartersApi.unassignHeadquartersCommander(planId), 'Не вдалося зняти командира');
+
+  assignHqSquad = (planId: string) =>
+    this.updatePlan(() => headquartersApi.assignHeadquartersHqSquad(planId), 'Не вдалося призначити штабний загін');
+
+  unassignHqSquad = (planId: string) =>
+    this.updatePlan(() => headquartersApi.unassignHeadquartersHqSquad(planId), 'Не вдалося зняти штабний загін');
+}
