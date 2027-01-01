@@ -63,7 +63,7 @@ const PlanTile: FC<{ model: HqPlansState; item: HqPlanListItem; isActive: boolea
           )}
           {plan && (
             <span className={cn('ml-auto shrink-0 font-semibold tabular-nums', !isReady && 'max-sm:hidden')}>
-              <span className="sr-only">Роздано місць: </span>
+              <span className="sr-only">Розподілено місць: </span>
               {taken} / {total}
             </span>
           )}

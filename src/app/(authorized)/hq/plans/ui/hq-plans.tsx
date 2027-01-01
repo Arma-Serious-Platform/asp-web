@@ -121,7 +121,7 @@ const PlanContent: FC<PlanContentProps> = observer(({ model, comments, plan, tab
         </div>
         <p className="flex items-center gap-3 text-zinc-300 max-sm:w-full sm:ml-auto">
           <span className="whitespace-nowrap">
-            Роздано <b className="text-xl leading-none text-white tabular-nums">{taken}</b> з {total} місць
+            Розподілено <b className="text-xl leading-none text-white tabular-nums">{taken}</b> з {total} місць
           </span>
           <ProgressBar value={taken} total={total} className="w-37.5 max-sm:flex-1" />
         </p>
