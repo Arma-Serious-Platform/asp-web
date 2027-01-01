@@ -1,91 +1,57 @@
-import { WeekendModel } from '@/entities/weekend/weekend.model';
-import { weekendsApi } from '@/shared/sdk';
-import { FindWeekendsDto, Game, Weekend } from '@/shared/sdk/types';
-import { Pagination } from '@/shared/state/pagination';
-import { makeAutoObservable } from 'mobx';
 import dayjs from 'dayjs';
+import { makeAutoObservable, runInAction } from 'mobx';
 
-const today = () => dayjs().startOf('day');
-
-const pickClosestWeekend = (weekends: WeekendModel[]): Weekend | null => {
-  let closestUpcoming: { weekend: Weekend; daysUntil: number } | null = null;
-
-  for (const weekend of weekends) {
-    for (const game of weekend.data.games ?? []) {
-      const daysUntil = dayjs(game.date).startOf('day').diff(today(), 'day');
-      if (daysUntil < 0) continue;
-
-      if (!closestUpcoming || daysUntil < closestUpcoming.daysUntil) {
-        closestUpcoming = { weekend: weekend.data, daysUntil };
-      }
-    }
-  }
-
-  if (closestUpcoming) return closestUpcoming.weekend;
-
-  let closestAny: { weekend: Weekend; distance: number } | null = null;
-
-  for (const weekend of weekends) {
-    for (const game of weekend.data.games ?? []) {
-      const distance = Math.abs(dayjs(game.date).startOf('day').diff(today(), 'day'));
-      if (!closestAny || distance < closestAny.distance) {
-        closestAny = { weekend: weekend.data, distance };
-      }
-    }
-  }
-
-  return closestAny?.weekend ?? null;
-};
+import { getNearestWeekend, getNumberedGames, isUpcomingGame, NumberedGame } from '@/entities/weekend/weekend-games';
+import { weekendsApi } from '@/shared/sdk';
+import { Weekend } from '@/shared/sdk/types';
 
 export class UpcomingGamesState {
+  weekends: Weekend[] = [];
+  isLoaded = false;
+  private request: Promise<void> | null = null;
+
   constructor() {
     makeAutoObservable(this);
   }
 
-  pagination = new Pagination<Weekend, FindWeekendsDto, WeekendModel>({
-    api: weekendsApi.findWeekends,
-    Model: WeekendModel,
-  });
-
-  get weekend() {
-    return pickClosestWeekend(this.pagination.data);
+  /** Анонс, у якого найближча гра сьогодні або пізніше. */
+  get weekend(): Weekend | null {
+    return getNearestWeekend(this.weekends) ?? null;
   }
 
-  get upcomingGames(): Game[] {
-    const weekend = this.weekend;
-    if (!weekend?.games) return [];
-
-    const now = today();
-
-    return weekend.games
-      .filter(game => {
-        const gameDate = dayjs(game.date).startOf('day');
-        return gameDate.isAfter(now) || gameDate.isSame(now);
-      })
-      .sort((a, b) => {
-        const dateDiff = dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
-        if (dateDiff !== 0) return dateDiff;
-        return a.position - b.position;
-      })
-      .slice(0, 2);
+  /** Ігри найближчого анонсу, які ще попереду, з їхніми номерами в анонсі. */
+  get games(): NumberedGame[] {
+    return getNumberedGames(this.weekend).filter(({ game }) => isUpcomingGame(game));
   }
 
-  isLoaded = false;
-
-  /** Завантажує анонси один раз за сесію сторінки (стан спільний для всіх хедерів). */
-  init = async () => {
-    if (this.isLoaded || this.pagination.loader.isLoading) return;
-
+  private fetch = async () => {
     try {
-      await this.pagination.loadAll({ published: true });
+      // Лише анонси з майбутніми іграми: увесь архів для меню не потрібен.
+      const { data } = await weekendsApi.findWeekends({
+        published: true,
+        dateFrom: dayjs().format('YYYY-MM-DD'),
+        take: 10,
+      });
+
+      runInAction(() => {
+        this.weekends = data.data;
+      });
+    } catch (error) {
+      console.error(error);
     } finally {
-      this.isLoaded = true;
+      runInAction(() => {
+        this.isLoaded = true;
+        this.request = null;
+      });
     }
   };
 
-  reset = () => {
-    this.pagination.reset();
-    this.isLoaded = false;
+  /** Свіжі дані. Якщо запит уже виконується, чекаємо на нього, а не шлемо другий. */
+  load = () => (this.request ??= this.fetch());
+
+  /** Завантажує анонси один раз за сесію сторінки (стан спільний для шапки й меню). */
+  init = async () => {
+    if (!this.isLoaded) await this.load();
   };
 }
 

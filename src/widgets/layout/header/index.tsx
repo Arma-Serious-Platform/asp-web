@@ -3,7 +3,7 @@
 import { getSiteLogo } from '@/shared/lib/site-logo';
 import { session } from '@/entities/session/session.state';
 import { ScheduleInfo } from '@/widgets/layout/header/ui/schedule-info';
-import { UpcomingGames } from '@/widgets/layout/header/ui/upcoming-games';
+import { MobileUpcomingGames, UpcomingGames } from '@/widgets/layout/header/ui/upcoming-games';
 import { MonobankJar, MonobankJarProgress, SupportProjectButton } from '@/widgets/layout/header/ui/monobank-jar';
 import { View } from '@/features/view';
 import { ROUTES } from '@/shared/config/routes';
@@ -223,6 +223,10 @@ export const MobileMenu = observer(() => {
           <ScheduleInfo plain className="gap-3 [&_span]:text-base" version="short" />
         </div>
 
+        <View.Condition if={!env.isLanding}>
+          <MobileUpcomingGames isMenuOpen={headerState.mobileMenu.isOpen} onNavigate={headerState.mobileMenu.close} />
+        </View.Condition>
+
         <View.Condition if={env.isMonobankJarEnabled}>
           <div className="mt-2 grid gap-3 rounded-2xl bg-white/5.5 p-3.5">
             <MonobankJarProgress layout="stacked" />
@@ -230,7 +234,7 @@ export const MobileMenu = observer(() => {
           </div>
         </View.Condition>
 
-        <div className="mt-5 flex-1 overflow-y-auto pb-6">
+        <div className="mt-5 shrink-0 grow pb-6">
           <nav className="paper rounded-xl border px-4 py-4 shadow-xl">
             <div className="grid grid-cols-2">
               <SecondaryLinks
