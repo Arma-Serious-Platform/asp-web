@@ -59,6 +59,8 @@ type MenuItemProps = PropsWithChildren<{
   isCurrent?: boolean;
   /** Нижчий рядок на телефоні: довгий список уміщується без прокрутки. */
   isCompact?: boolean;
+  /** Менший рядок на комп'ютері. На телефоні розмір звичайний, під палець. */
+  isSmall?: boolean;
   onSelect?: () => void;
 }>;
 
@@ -69,6 +71,7 @@ export const MenuItem: FC<MenuItemProps> = ({
   href,
   isCurrent,
   isCompact,
+  isSmall,
   onSelect,
   children,
 }) => {
@@ -80,6 +83,7 @@ export const MenuItem: FC<MenuItemProps> = ({
     danger && 'text-red-300 hover:bg-red-600/26 focus-visible:bg-red-600/26 [&_svg]:text-red-300',
     isCurrent && 'bg-lime-700/50 font-semibold hover:bg-lime-700/60 focus-visible:bg-lime-700/60 [&_svg]:text-lime-300',
     isCompact && 'in-data-sheet:min-h-11',
+    isSmall && 'min-h-8.5 gap-2.5 px-2.5 py-1 text-sm [&_svg]:size-4 in-data-sheet:[&_svg]:size-5',
   );
 
   const handleSelect = () => {

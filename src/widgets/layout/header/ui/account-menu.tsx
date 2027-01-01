@@ -52,18 +52,24 @@ const getAccountLinks = (user: User) => {
   return links.filter(link => link !== false);
 };
 
-const AccountCard: FC<{ user: User; className?: string }> = ({ user, className }) => (
-  <div className={cn('flex items-center gap-3', className)}>
+const AccountCard: FC<{ user: User; isSmall?: boolean; className?: string }> = ({ user, isSmall, className }) => (
+  <div className={cn('flex items-center gap-3', isSmall && 'gap-2.5', className)}>
     <img
       src={user.avatar?.url || '/images/avatar.jpg'}
       alt=""
       width={44}
       height={44}
-      className="size-11 shrink-0 rounded-[10px] object-cover"
+      className={cn('size-11 shrink-0 rounded-[10px] object-cover', isSmall && 'size-9 rounded-lg')}
     />
     <div className="min-w-0 leading-tight">
-      <UserNicknameText user={user} link={false} className="block text-lg font-bold whitespace-normal wrap-anywhere" />
-      <span className="block text-[0.9375rem] text-zinc-300">{UserModel.getRoleText(user.roles)}</span>
+      <UserNicknameText
+        user={user}
+        link={false}
+        className={cn('block text-lg font-bold whitespace-normal wrap-anywhere', isSmall && 'text-base leading-tight')}
+      />
+      <span className={cn('block text-[0.9375rem] text-zinc-300', isSmall && 'text-[0.8125rem]')}>
+        {UserModel.getRoleText(user.roles)}
+      </span>
     </div>
   </div>
 );
@@ -98,8 +104,8 @@ export const AccountMenu: FC<{ className?: string }> = observer(({ className }) 
     <>
       <Menu
         title="Мій акаунт"
-        className="w-66"
-        header={<AccountCard user={user} className="mx-1.5 mb-1.5 border-b border-white/10 px-1 pt-2 pb-3" />}
+        className="w-54 min-w-0"
+        header={<AccountCard isSmall user={user} className="mx-1 mb-1.5 border-b border-white/10 px-1 pt-1.5 pb-2.5" />}
         trigger={
           <button
             type="button"
@@ -123,12 +129,12 @@ export const AccountMenu: FC<{ className?: string }> = observer(({ className }) 
           </button>
         }>
         {getAccountLinks(user).map(link => (
-          <MenuItem key={link.label} icon={link.icon} href={link.href}>
+          <MenuItem key={link.label} isSmall icon={link.icon} href={link.href}>
             {link.label}
           </MenuItem>
         ))}
         <MenuSeparator />
-        <MenuItem danger icon={<LogOutIcon />} onSelect={() => setIsLogoutOpen(true)}>
+        <MenuItem danger isSmall icon={<LogOutIcon />} onSelect={() => setIsLogoutOpen(true)}>
           Вийти
         </MenuItem>
       </Menu>

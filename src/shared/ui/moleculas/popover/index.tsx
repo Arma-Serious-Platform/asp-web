@@ -109,6 +109,8 @@ type PopoverContentProps = React.ComponentProps<typeof PopoverPrimitive.Content>
 };
 
 /** На комп'ютері вікно біля кнопки, на телефоні панель знизу екрана.
+ *  `data-[state=closed]:animate-none`: без цього Radix приймає ще не зіграну анімацію появи за анімацію зникнення,
+ *  і вікно, закрите швидким другим кліком, лишається на екрані.
  *  Шар той самий, що й у DialogContent: вікно, відкрите з меню, має бути поверх нього. */
 function PopoverContent({
   className,
@@ -137,14 +139,14 @@ function PopoverContent({
     return (
       <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
         <DialogPrimitive.Portal container={container}>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-50 animate-[shade-in_180ms_ease-out] bg-black/60 motion-reduce:animate-none" />
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 animate-[shade-in_180ms_ease-out] bg-black/60 motion-reduce:animate-none data-[state=closed]:animate-none" />
           <DialogPrimitive.Content
             data-slot="popover-content"
             data-sheet=""
             aria-describedby={undefined}
             className={cn(
               SHEET_CLASS_NAME,
-              'fixed inset-x-0 bottom-0 z-50 flex max-h-[min(80dvh,620px)] animate-[sheet-in_220ms_cubic-bezier(0.16,1,0.3,1)] flex-col motion-reduce:animate-none [@media(max-height:479px)]:max-h-[calc(100dvh-1rem)]',
+              'fixed inset-x-0 bottom-0 z-50 flex max-h-[min(80dvh,620px)] animate-[sheet-in_220ms_cubic-bezier(0.16,1,0.3,1)] flex-col motion-reduce:animate-none data-[state=closed]:animate-none [@media(max-height:479px)]:max-h-[calc(100dvh-1rem)]',
               sheetClassName,
             )}
             onOpenAutoFocus={onOpenAutoFocus}
@@ -194,7 +196,7 @@ function PopoverContent({
         className={cn(
           POPUP_CLASS_NAME,
           SCROLL_CLASS_NAME,
-          'z-50 max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-1.5rem)] animate-[popup-in_140ms_ease-out] p-1.5 motion-reduce:animate-none',
+          'z-50 max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-1.5rem)] animate-[popup-in_140ms_ease-out] p-1.5 motion-reduce:animate-none data-[state=closed]:animate-none',
           className,
         )}
         onOpenAutoFocus={onOpenAutoFocus}
