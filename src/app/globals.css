@@ -74,7 +74,14 @@
 }
 
 html {
+  /* Сайт уже темний: без цього Opera та інші браузери з «темним режимом для сторінок» перефарбовують його самі. */
+  color-scheme: dark;
   scrollbar-gutter: stable;
+}
+
+/* Вбудоване відео має свою схему, інакше під ним біле тло, поки воно завантажується. */
+iframe {
+  color-scheme: normal;
 }
 
 body {
@@ -116,6 +123,19 @@ a:not([data-slot='button']):active {
 
 ::-webkit-scrollbar-thumb {
   background: #799a63;
+}
+
+/* Firefox не знає ::-webkit-scrollbar. У шарі base, щоб класи окремих блоків могли це змінити. */
+@layer base {
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+    }
+
+    html {
+      scrollbar-color: #799a63 #000;
+    }
+  }
 }
 
 .advanced-cropper-rectangle-stencil__draggable-area {

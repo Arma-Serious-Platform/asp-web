@@ -1,6 +1,7 @@
 import { FC, MouseEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { getMissionGear } from '@/entities/mission/mission-gear';
 import { formatSlotName, formatSlotsWord } from '@/entities/mission/mission-slots';
 import { MissionModel } from '@/entities/mission/mission.model';
 import {
@@ -107,6 +108,10 @@ const groupByPlatoon = (slots: MissionSlot[]) => {
   return groups;
 };
 
+/** Колонки рядка: спільні для всієї групи, а в старих браузерах без subgrid свої в кожному рядку. */
+const SLOT_ROW_CLASS_NAME =
+  'col-span-full grid grid-cols-[fit-content(7.5rem)_minmax(0,1fr)_auto] gap-x-2.5 supports-[grid-template-columns:subgrid]:grid-cols-subgrid';
+
 const SlotRows: FC<{ side: Side; slots: MissionSlot[] }> = ({ side, slots }) => (
   <div className="grid gap-1.5 px-2.5 pb-2.5">
     {groupByPlatoon(slots).map((group, groupIndex) => (
@@ -121,7 +126,7 @@ const SlotRows: FC<{ side: Side; slots: MissionSlot[] }> = ({ side, slots }) => 
             <li
               key={`${slot.callsign}-${index}`}
               title={`${slot.callsign}: ${name}, ${count} ${formatSlotsWord(count)}`}
-              className="col-span-full grid grid-cols-subgrid items-center px-3 py-2 leading-tight hover:bg-white/4">
+              className={cn(SLOT_ROW_CLASS_NAME, 'items-center px-3 py-2 leading-tight hover:bg-white/4')}>
               <span className={cn('min-w-15.5 text-sm wrap-break-word', getSideTheme(side.type).text)}>
                 {slot.callsign}
               </span>
@@ -143,12 +148,14 @@ const WeaponryRows: FC<{ side: Side; items: MissionWeaponry[] }> = ({ side, item
         {items.map((item, index) => (
           <li key={item.id || index} className="flex items-center gap-3 px-3 py-2.25 hover:bg-white/4">
             <span className="min-w-0 flex-1 leading-tight">
-              <span className="font-medium wrap-anywhere">{item.name}</span>
+              <span className={cn('font-medium wrap-anywhere', MissionModel.sideTypeColors[side.type])}>
+                {item.name}
+              </span>
               {item.description && (
                 <span className="block text-sm leading-snug wrap-anywhere text-zinc-400">{item.description}</span>
               )}
             </span>
-            <b className={cn('shrink-0 text-lg font-extrabold tabular-nums', getSideTheme(side.type).text)}>
+            <b className={cn('shrink-0 text-lg font-extrabold tabular-nums', MissionModel.sideTypeColors[side.type])}>
               ×{item.count}
             </b>
           </li>
@@ -198,19 +205,15 @@ export const MissionSides: FC<MissionSidesProps> = ({ version, objective }) => {
   const sides = getSides(version, objective);
   const totalSlots = MissionModel.getTotalSlots(version);
   const hasSlots = sides.some(side => side.slots.length > 0);
-  const hasWeaponry = sides.some(side => side.weaponry.length > 0);
-  const hasUniform = sides.some(side => side.uniform.length > 0);
-  const hasGear = hasWeaponry || hasUniform;
+  const gear = getMissionGear(sides);
+  const hasGear = gear.hasWeaponry || gear.hasUniform;
   const view: SideView = hasSlots && (preferredView === 'slots' || !hasGear) ? 'slots' : 'gear';
   /** Сторін може стати менше після зміни версії. */
   const activeIndex = Math.min(activeSide, sides.length - 1);
 
   const views: { value: SideView; label: string }[] = [
     { value: 'slots', label: 'Слоти' },
-    {
-      value: 'gear',
-      label: hasWeaponry && hasUniform ? 'Озброєння та уніформа' : hasWeaponry ? 'Озброєння' : 'Уніформа',
-    },
+    { value: 'gear', label: gear.label },
   ];
 
   /**

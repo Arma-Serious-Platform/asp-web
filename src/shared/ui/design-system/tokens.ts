@@ -67,6 +67,3 @@ export const SEGMENT_PRESSED_CLASS_NAME = 'aria-pressed:bg-white/16 aria-pressed
 
 /** Поле введення. */
 export const FIELD_CLASS_NAME = `${CONTROL_HEIGHT_CLASS_NAME} w-full rounded-lg bg-white/8 px-3.5 text-base text-white transition-colors placeholder:text-zinc-400 hover:bg-white/14 ${FOCUS_RING_CLASS_NAME}`;
-
-/** Список вибору (рідний select). */
-export const SELECT_CLASS_NAME = `${FIELD_CLASS_NAME} cursor-pointer appearance-none pr-10 text-ellipsis scheme-dark [&>option]:bg-neutral-800`;

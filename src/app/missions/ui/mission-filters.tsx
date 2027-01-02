@@ -21,7 +21,6 @@ import { Select, type SelectOption } from '@/shared/ui/atoms/select';
 import { cn } from '@/shared/utils/cn';
 
 import { missionsState } from '../state/missions-page.state';
-import { MissionSelect } from './mission-select';
 import {
   FIELD_CLASS_NAME,
   SEGMENT_CLASS_NAME,
@@ -58,11 +57,12 @@ const INPUT_DELAY_MS = 400;
 /** Панель над картками місій: усі елементи на одному непрозорому тлі, щоб не просвічували картинки. */
 const BAR_FIELD_CLASS_NAME = 'bg-neutral-800 hover:bg-neutral-700';
 
-const SORT_OPTIONS = [
-  { label: 'Спочатку нові', orderBy: 'createdAt', orderType: 'desc' },
-  { label: 'Спочатку старі', orderBy: 'createdAt', orderType: 'asc' },
-  { label: 'Нещодавно оновлені', orderBy: 'latestVersionUpdatedAt', orderType: 'desc' },
-  { label: 'Давно не оновлювані', orderBy: 'latestVersionUpdatedAt', orderType: 'asc' },
+/** Значення: поле сортування та напрям через дефіс. */
+const SORT_OPTIONS: SelectOption[] = [
+  { label: 'Спочатку нові', value: 'createdAt-desc' },
+  { label: 'Спочатку старі', value: 'createdAt-asc' },
+  { label: 'Нещодавно оновлені', value: 'latestVersionUpdatedAt-desc' },
+  { label: 'Давно не оновлювані', value: 'latestVersionUpdatedAt-asc' },
 ];
 
 /** Поле, яке змінює фільтр не після кожної літери, а коли гравець перестав друкувати. */
@@ -251,25 +251,23 @@ export const MissionFilters: FC<MissionFiltersProps> = observer(({ filters, setF
           )}
         </Button>
 
-        <div className="max-lg:flex-1 max-sm:flex-[1.4] lg:w-52.5">
-          <MissionSelect
-            aria-label="Сортування"
+        <div className="max-lg:flex-1 max-sm:flex-[1.4] lg:w-55">
+          <Select
+            title="Сортування"
+            required
             className={BAR_FIELD_CLASS_NAME}
+            options={SORT_OPTIONS}
             value={`${filters.orderBy}-${filters.orderType}`}
-            onChange={event => {
-              const [orderBy, orderType] = event.target.value.split('-');
+            onChange={value => {
+              if (!value) return;
+              const [orderBy, orderType] = value.split('-');
 
               setFilters({
                 orderBy: MissionOrderBySchema.parse(orderBy),
                 orderType: MissionOrderTypeSchema.parse(orderType),
               });
-            }}>
-            {SORT_OPTIONS.map(({ label, orderBy, orderType }) => (
-              <option key={label} value={`${orderBy}-${orderType}`}>
-                {label}
-              </option>
-            ))}
-          </MissionSelect>
+            }}
+          />
         </div>
       </div>
 
@@ -281,39 +279,33 @@ export const MissionFilters: FC<MissionFiltersProps> = observer(({ filters, setF
           isOpen ? 'grid' : 'hidden',
         )}>
         <FilterField label="Тип бою">
-          <MissionSelect
+          <Select
+            title="Тип бою"
+            required
+            options={MissionModel.missionObjectiveOptions}
             value={filters.missionObjective ?? ''}
-            onChange={event => setFilters({ missionObjective: (event.target.value as MissionObjective) || null })}>
-            {MissionModel.missionObjectiveOptions.map(({ label, value }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </MissionSelect>
+            onChange={value => setFilters({ missionObjective: (value as MissionObjective) || null })}
+          />
         </FilterField>
 
         <FilterField label="Статус останньої версії">
-          <MissionSelect
+          <Select
+            title="Статус останньої версії"
+            required
+            options={MissionModel.statusOptions}
             value={filters.status ?? ''}
-            onChange={event => setFilters({ status: (event.target.value as MissionStatus) || null })}>
-            {MissionModel.statusOptions.map(({ label, value }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </MissionSelect>
+            onChange={value => setFilters({ status: (value as MissionStatus) || null })}
+          />
         </FilterField>
 
         <FilterField label="Стан">
-          <MissionSelect
+          <Select
+            title="Стан"
+            required
+            options={MissionModel.stateOptions}
             value={filters.state ?? ''}
-            onChange={event => setFilters({ state: (event.target.value as State) || null })}>
-            {MissionModel.stateOptions.map(({ label, value }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </MissionSelect>
+            onChange={value => setFilters({ state: (value as State) || null })}
+          />
         </FilterField>
 
         <SearchableFilter

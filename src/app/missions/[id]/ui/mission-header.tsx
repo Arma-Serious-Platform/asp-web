@@ -19,6 +19,7 @@ import { UserNicknameText } from '@/entities/user/ui/user-text';
 import { ROUTES } from '@/shared/config/routes';
 import { Mission, MissionType, MissionVersion, State } from '@/shared/sdk/types';
 import { Button } from '@/shared/ui/atoms/button';
+import { Select } from '@/shared/ui/atoms/select';
 import { cn } from '@/shared/utils/cn';
 
 import {
@@ -29,7 +30,6 @@ import {
   TEXT_BUTTON_CLASS_NAME,
 } from '@/shared/ui/design-system';
 import { CollapsibleContent } from './collapsible-content';
-import { MissionSelect } from '../../ui/mission-select';
 
 const LONG_NAME_LENGTH = 40;
 const TAG_CLASS_NAME = 'rounded-md bg-white/8 px-2 py-0.5 text-sm font-semibold';
@@ -71,15 +71,15 @@ export const MissionHeader: FC<MissionHeaderProps> = ({
       aria-label="Місія"
       className={cn(
         CARD_CLASS_NAME,
-        'mt-3.5 grid grid-cols-[minmax(0,1fr)] gap-4 rounded-[1.375rem] p-3.5 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-7 xl:grid-cols-[18.75rem_minmax(0,1fr)_18.75rem]',
+        'mt-3.5 grid grid-cols-[minmax(0,1fr)] gap-4 rounded-[1.375rem] p-3.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-7 xl:grid-cols-[27.5rem_minmax(0,1fr)_18.75rem] 2xl:grid-cols-[30.875rem_minmax(0,1fr)_18.75rem]',
       )}>
-      <div className="relative aspect-2/1 overflow-hidden rounded-[0.875rem] bg-neutral-900 md:aspect-auto md:min-h-50">
+      <div className="relative aspect-2/1 self-center overflow-hidden rounded-[0.875rem] bg-neutral-900">
         <Image
           src={image || '/images/logo.webp'}
           alt=""
           fill
           loading="eager"
-          sizes="(min-width: 1280px) 300px, (min-width: 768px) 240px, 100vw"
+          sizes="(min-width: 1536px) 494px, (min-width: 1280px) 440px, (min-width: 768px) 40vw, 100vw"
           className={image ? 'object-cover' : 'object-contain p-7 opacity-50'}
           unoptimized={!image?.startsWith('https')}
         />
@@ -95,7 +95,7 @@ export const MissionHeader: FC<MissionHeaderProps> = ({
         </div>
         <h1
           className={cn(
-            'mt-2 leading-[1.04] font-extrabold tracking-tight wrap-anywhere',
+            'mt-2 leading-[1.04]! font-extrabold tracking-tight wrap-anywhere',
             mission.name.length > LONG_NAME_LENGTH
               ? 'text-[1.75rem] sm:text-[2.125rem]'
               : 'text-[2.125rem] sm:text-[2.75rem]',
@@ -108,7 +108,7 @@ export const MissionHeader: FC<MissionHeaderProps> = ({
           userClassName="font-semibold text-white"
         />
 
-        <dl className="mt-auto grid grid-cols-2 gap-x-5 gap-y-3 pt-4.5 sm:grid-cols-3">
+        <dl className="mt-auto grid grid-cols-2 gap-x-5 gap-y-3 pt-4.5 sm:grid-cols-[repeat(3,auto)]">
           {mission.island && (
             <Fact icon={<MapIcon />} label="Карта">
               {mission.island.name}
@@ -162,16 +162,16 @@ export const MissionHeader: FC<MissionHeaderProps> = ({
         {version && (
           <>
             <div className="col-span-2 xl:row-start-2">
-              <MissionSelect
-                aria-label="Версія місії"
+              <Select
+                title="Версія місії"
+                required
+                options={mission.missionVersions.map((item, index) => ({
+                  value: item.id,
+                  label: `${item.version}${index === 0 ? ' (остання)' : ''}, ${MissionModel.statusLabels[item.status].toLowerCase()}`,
+                }))}
                 value={version.id}
-                onChange={event => onSelectVersion(event.target.value)}>
-                {mission.missionVersions.map((item, index) => (
-                  <option key={item.id} value={item.id}>
-                    {`${item.version}${index === 0 ? ' (остання)' : ''}, ${MissionModel.statusLabels[item.status].toLowerCase()}`}
-                  </option>
-                ))}
-              </MissionSelect>
+                onChange={versionId => versionId && onSelectVersion(versionId)}
+              />
             </div>
             {file?.url && (
               <>
