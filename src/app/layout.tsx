@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Roboto_Condensed } from 'next/font/google';
 import { Toaster } from 'react-hot-toast';
 
@@ -20,6 +20,9 @@ const robotoCondensed = Roboto_Condensed({
 
 const SITE_TITLE = 'Virtual Tactical Games | Українська Arma 3 спільнота';
 const SITE_DESCRIPTION = "Серйозні TvT ігри кожної п'ятниці та неділі о 19:30 по Києву";
+
+/** Браузер знає, що сайт темний, ще до завантаження стилів. */
+export const viewport: Viewport = { colorScheme: 'dark' };
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

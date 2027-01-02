@@ -6,10 +6,12 @@ import { SquadDescription as SquadDescriptionType } from '@/shared/sdk/types';
 import { cn } from '@/shared/utils/cn';
 
 /** Опис загону. Довгий показуємо частково, решта відкривається кнопкою. */
-export const SquadDescription: FC<{ description: SquadDescriptionType; buttonClassName?: string }> = ({
-  description,
-  buttonClassName,
-}) => {
+export const SquadDescription: FC<{
+  description: SquadDescriptionType;
+  /** Край, до якого опис стає на комп'ютері. */
+  align: 'left' | 'right';
+  buttonClassName?: string;
+}> = ({ description, align, buttonClassName }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -43,9 +45,14 @@ export const SquadDescription: FC<{ description: SquadDescriptionType; buttonCla
     <div
       ref={rootRef}
       data-expanded={isExpanded}
-      className="mx-auto mt-1.5 max-w-3xl scroll-mt-60 lg:mx-0 lg:mt-3 lg:scroll-mt-80">
+      className={cn(
+        'mx-auto mt-1.5 max-w-3xl scroll-mt-60 lg:mt-3 lg:scroll-mt-80',
+        align === 'right' ? 'lg:mr-0' : 'lg:ml-0',
+      )}>
       <div
         className={cn(
+          // Довгий текст зручніше читати, коли рядки починаються рівно.
+          isExpanded && 'lg:text-left',
           !isExpanded && 'max-h-18 overflow-hidden lg:max-h-21',
           !isExpanded && isLong && 'mask-[linear-gradient(#000_55%,transparent)]',
         )}>

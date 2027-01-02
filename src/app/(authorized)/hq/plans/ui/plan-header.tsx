@@ -67,10 +67,14 @@ export const PlanHeader: FC<{ plan: HqPlan }> = ({ plan }) => {
       aria-label={name}
       className={cn(
         CARD_CLASS_NAME,
-        'grid grid-cols-[minmax(0,1fr)] gap-x-5.5 gap-y-4 rounded-[1.25rem] p-3.5 sm:grid-cols-[12.5rem_minmax(0,1fr)] xl:grid-cols-[14.375rem_minmax(0,1fr)_12.25rem]',
+        'grid grid-cols-[minmax(0,1fr)] gap-x-5.5 gap-y-4 rounded-[1.25rem] p-3.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-[23rem_minmax(0,1fr)_12.25rem] 2xl:grid-cols-[25rem_minmax(0,1fr)_14rem]',
       )}>
-      <div className="relative overflow-hidden rounded-[0.8125rem] bg-neutral-900 max-sm:hidden">
-        <MissionCover url={mission?.image?.url} sizes="230px" placeholderClassName="p-7" />
+      <div className="relative aspect-2/1 self-center overflow-hidden rounded-[0.8125rem] bg-neutral-900 max-sm:hidden">
+        <MissionCover
+          url={mission?.image?.url}
+          sizes="(min-width: 1536px) 400px, (min-width: 1280px) 368px, 40vw"
+          placeholderClassName="p-7"
+        />
       </div>
 
       <div className="min-w-0">
@@ -79,7 +83,7 @@ export const PlanHeader: FC<{ plan: HqPlan }> = ({ plan }) => {
         </p>
         <h2
           className={cn(
-            'mt-0.75 leading-[1.06] font-extrabold tracking-tight wrap-anywhere',
+            'mt-0.75 leading-[1.06]! font-extrabold tracking-tight wrap-anywhere',
             name.length > LONG_NAME_LENGTH ? 'text-[1.6875rem]' : 'text-3xl sm:text-4xl',
           )}>
           {name}

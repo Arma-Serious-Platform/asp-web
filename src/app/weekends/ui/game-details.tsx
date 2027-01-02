@@ -21,6 +21,7 @@ import toast from 'react-hot-toast';
 
 import { getMessageText, MessageContent } from '@/entities/comment/lexical-message';
 import { MissionAuthorsText } from '@/entities/mission/mission-authors-text';
+import { getMissionGear } from '@/entities/mission/mission-gear';
 import { formatSlotsWord } from '@/entities/mission/mission-slots';
 import { MissionModel } from '@/entities/mission/mission.model';
 import { session } from '@/entities/session/session.state';
@@ -48,13 +49,6 @@ const LONG_NAME_LENGTH = 40;
 const TAG_CLASS_NAME = 'rounded-md bg-white/8 px-2 py-0.5 text-sm font-semibold';
 
 export type GameTab = FactionView | 'about';
-
-const TABS: { value: GameTab; label: string }[] = [
-  { value: 'slots', label: 'Слоти' },
-  { value: 'weaponry', label: 'Озброєння' },
-  { value: 'uniform', label: 'Уніформа' },
-  { value: 'about', label: 'Опис' },
-];
 
 const Fact: FC<{ icon: ReactNode; label: string; children: ReactNode }> = ({ icon, label, children }) => (
   <div className="flex min-w-0 items-start gap-2.5">
@@ -175,13 +169,19 @@ export const GameDetails: FC<GameDetailsProps> = observer(({ game, weekendId, ta
   const mySide = sides.find(side => isMySide(side.rotation));
   const description = mission?.description;
 
+  const tabs: { value: GameTab; label: string }[] = [
+    { value: 'slots', label: 'Слоти' },
+    { value: 'gear', label: getMissionGear(sides).label },
+    { value: 'about', label: 'Опис' },
+  ];
+
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
     if (next === undefined) return;
 
     event.preventDefault();
-    const nextIndex = (next + TABS.length) % TABS.length;
-    onTabChange(TABS[nextIndex].value);
+    const nextIndex = (next + tabs.length) % tabs.length;
+    onTabChange(tabs[nextIndex].value);
     (event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined)?.focus();
   };
 
@@ -190,12 +190,12 @@ export const GameDetails: FC<GameDetailsProps> = observer(({ game, weekendId, ta
       <div
         className={cn(
           CARD_CLASS_NAME,
-          'grid grid-cols-[minmax(0,1fr)] gap-4 rounded-[1.375rem] p-3.5 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-x-7 xl:grid-cols-[21.25rem_minmax(0,1fr)_14.375rem] 2xl:grid-cols-[26.25rem_minmax(0,1fr)_16.25rem]',
+          'grid grid-cols-[minmax(0,1fr)] gap-4 rounded-[1.375rem] p-3.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-x-7 xl:grid-cols-[27.5rem_minmax(0,1fr)_14.375rem] 2xl:grid-cols-[30.875rem_minmax(0,1fr)_16.25rem]',
         )}>
-        <div className="relative aspect-2/1 overflow-hidden rounded-[0.875rem] bg-neutral-900 md:aspect-auto md:min-h-50">
+        <div className="relative aspect-2/1 self-center overflow-hidden rounded-[0.875rem] bg-neutral-900">
           <MissionCover
             url={mission?.image?.url}
-            sizes="(min-width: 1536px) 420px, (min-width: 1280px) 340px, (min-width: 768px) 240px, 100vw"
+            sizes="(min-width: 1536px) 494px, (min-width: 1280px) 440px, (min-width: 768px) 40vw, 100vw"
             placeholderClassName="p-7"
           />
         </div>
@@ -211,7 +211,7 @@ export const GameDetails: FC<GameDetailsProps> = observer(({ game, weekendId, ta
           </div>
           <h3
             className={cn(
-              'mt-2 leading-[1.04] font-extrabold tracking-tight wrap-anywhere',
+              'mt-2 leading-[1.04]! font-extrabold tracking-tight wrap-anywhere',
               name.length > LONG_NAME_LENGTH
                 ? 'text-[1.75rem] sm:text-[2.125rem]'
                 : 'text-[2.125rem] sm:text-[2.75rem]',
@@ -226,7 +226,7 @@ export const GameDetails: FC<GameDetailsProps> = observer(({ game, weekendId, ta
             />
           )}
 
-          <dl className="mt-auto grid grid-cols-2 gap-x-5 gap-y-3 pt-4.5 sm:grid-cols-3">
+          <dl className="mt-auto grid grid-cols-2 gap-x-5 gap-y-3 pt-4.5 sm:grid-cols-[repeat(3,auto)]">
             <Fact icon={<CalendarIcon />} label="Дата">
               {formatGameDay(game.date)}
             </Fact>
@@ -272,7 +272,7 @@ export const GameDetails: FC<GameDetailsProps> = observer(({ game, weekendId, ta
         role="tablist"
         aria-label="Деталі місії"
         className={cn(SEGMENT_GROUP_CLASS_NAME, 'mt-3 overflow-x-auto [scrollbar-width:none] sm:w-fit')}>
-        {TABS.map(({ value, label }, index) => (
+        {tabs.map(({ value, label }, index) => (
           <button
             key={value}
             type="button"

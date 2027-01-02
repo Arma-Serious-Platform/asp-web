@@ -38,18 +38,21 @@ export const SquadHero: FC<{
   const isSocialCompact = canRequestToJoin || socials.length > 1;
   const membersCount = data._count?.members ?? data.members?.length ?? 0;
 
+  // Емблема й текст стоять біля протилежних країв, під кнопками навігації. У червоних — дзеркально.
   return (
     <section
       className={cn(
-        'group/hero flex flex-col gap-2 pt-1 pb-4 text-center lg:grid lg:items-center lg:gap-14 lg:pt-2 lg:pb-5 lg:text-left',
-        isRed ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]',
+        'group/hero flex flex-col gap-2 pt-1 pb-4 text-center lg:grid lg:items-start lg:gap-14 lg:pt-2 lg:pb-5',
+        isRed
+          ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:text-left'
+          : 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:text-right',
       )}>
       <div
         className={cn(
-          'relative aspect-square w-[min(46vw,15rem)] self-center justify-self-center lg:w-[min(100%,clamp(15rem,34vh,22rem))]',
+          'relative aspect-square w-[min(46vw,15rem)] self-center lg:w-[min(100%,clamp(15rem,34vh,22rem))] lg:self-start',
           // Поруч із розгорнутим описом емблема лишається на екрані.
-          'lg:group-has-data-[expanded=true]/hero:sticky lg:group-has-data-[expanded=true]/hero:top-32 lg:group-has-data-[expanded=true]/hero:self-start',
-          isRed && 'lg:order-2',
+          'lg:group-has-data-[expanded=true]/hero:sticky lg:group-has-data-[expanded=true]/hero:top-32',
+          isRed && 'lg:order-2 lg:justify-self-end',
         )}>
         <SquadEmblem
           squad={data}
@@ -62,6 +65,7 @@ export const SquadHero: FC<{
           size={352}
           alt={`Емблема загону ${data.tag}`}
           eager
+          trimTo={isRed ? 'right' : 'left'}
           className="absolute inset-0 size-full rounded-2xl"
         />
       </div>
@@ -79,12 +83,20 @@ export const SquadHero: FC<{
         </h1>
 
         {data.description ? (
-          <SquadDescription description={data.description} buttonClassName={theme.text} />
+          <SquadDescription
+            description={data.description}
+            align={isRed ? 'left' : 'right'}
+            buttonClassName={theme.text}
+          />
         ) : (
           <p className="mt-1.5 text-zinc-300 lg:mt-3 lg:text-lg">Загін ще не розповів про себе</p>
         )}
 
-        <div className="mt-2 flex flex-col gap-2 lg:mt-3.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6">
+        <div
+          className={cn(
+            'mt-2 flex flex-col gap-2 lg:mt-3.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6',
+            !isRed && 'lg:justify-end',
+          )}>
           <p className="text-zinc-300 lg:order-last">
             <b className="text-xl text-white">{data.activeCount ?? 0}</b> активних із {membersCount}
             {!canRequestToJoin && (
@@ -94,7 +106,11 @@ export const SquadHero: FC<{
             )}
           </p>
           {(canRequestToJoin || socials.length > 0) && (
-            <div className="flex flex-wrap justify-center gap-2 sm:gap-2.5 lg:justify-start">
+            <div
+              className={cn(
+                'flex flex-wrap justify-center gap-2 sm:gap-2.5',
+                isRed ? 'lg:justify-start' : 'lg:justify-end',
+              )}>
               <RequestToJoinSquadButton
                 squad={data}
                 pendingRequest={pendingJoinRequest}

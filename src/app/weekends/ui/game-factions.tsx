@@ -1,6 +1,7 @@
 import { FC, MouseEvent, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { getMissionGear } from '@/entities/mission/mission-gear';
 import { formatSlotName } from '@/entities/mission/mission-slots';
 import { GameSide } from '@/entities/weekend/weekend-games';
 import { MissionGameSide, MissionSlot } from '@/shared/sdk/types';
@@ -18,6 +19,14 @@ import { cn } from '@/shared/utils/cn';
 const VISIBLE_ROWS = 8;
 /** Група рядків на темнішій підкладці, між рядками тонкі лінії. */
 const GROUP_CLASS_NAME = 'overflow-hidden rounded-xl bg-black/20 [&>*+*]:border-t [&>*+*]:border-white/6';
+const SUBHEADING_CLASS_NAME = 'mx-2 mb-1.5 text-[13px] font-semibold tracking-widest text-zinc-400 uppercase';
+const EMPTY_CLASS_NAME = 'p-2 text-zinc-400';
+/** Озброєння, уніформа та кнопка — рядки спільної сітки, тож у сусідніх картках вони стоять на одній лінії. */
+const GEAR_ROWS_CLASS_NAME: Record<number, string> = {
+  1: 'md:row-span-1',
+  2: 'md:row-span-2',
+  3: 'md:row-span-3',
+};
 
 /** Дрібний текст кольору фракції: світліший за основний, щоб легко читався. */
 export const FACTION_TEXT_CLASS_NAME: Record<MissionGameSide, string> = {
@@ -88,19 +97,30 @@ const SlotRows: FC<{ side: GameSide; limit: number }> = ({ side, limit }) => (
   </div>
 );
 
-const WeaponryRows: FC<{ side: GameSide; limit: number }> = ({ side, limit }) => (
-  <ul className={GROUP_CLASS_NAME}>
-    {side.weaponry.slice(0, limit).map((item, index) => (
-      <li key={item.id || index} className="flex items-center gap-3 px-3 py-2.25 leading-tight hover:bg-white/4">
-        <span className="min-w-0 flex-1 font-medium wrap-anywhere">
-          {item.name}
-          {item.description && <span className="block text-sm font-normal text-zinc-300">{item.description}</span>}
-        </span>
-        <b className={cn('text-lg font-extrabold tabular-nums', FACTION_TEXT_CLASS_NAME[side.type])}>×{item.count}</b>
-      </li>
-    ))}
-  </ul>
-);
+const WeaponryRows: FC<{ side: GameSide; limit: number }> = ({ side, limit }) =>
+  side.weaponry.length > 0 ? (
+    <div>
+      <h4 className={SUBHEADING_CLASS_NAME}>Озброєння</h4>
+      <ul className={GROUP_CLASS_NAME}>
+        {side.weaponry.slice(0, limit).map((item, index) => (
+          <li
+            key={item.id || index}
+            className={cn(
+              'flex items-center gap-3 px-3 py-2.25 leading-tight hover:bg-white/4',
+              FACTION_TEXT_CLASS_NAME[side.type],
+            )}>
+            <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+              {item.name}
+              {item.description && <span className="block text-sm font-normal text-zinc-300">{item.description}</span>}
+            </span>
+            <b className="text-lg font-extrabold tabular-nums">×{item.count}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : (
+    <p className={EMPTY_CLASS_NAME}>Озброєння не додано.</p>
+  );
 
 const UniformGrid: FC<{ side: GameSide }> = ({ side }) => {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -108,22 +128,27 @@ const UniformGrid: FC<{ side: GameSide }> = ({ side }) => {
   const move = (step: number) =>
     setPreviewIndex(current => (current === null ? null : (current + step + count) % count));
 
+  if (count === 0) return <p className={EMPTY_CLASS_NAME}>Уніформу не додано.</p>;
+
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(9.375rem,100%),1fr))] gap-1.5">
-      {side.uniform.map((screenshot, index) => (
-        <button
-          key={screenshot.id}
-          type="button"
-          aria-label={`Відкрити фото уніформи ${side.name}, ${index + 1}`}
-          onClick={() => setPreviewIndex(index)}
-          className={cn(
-            FOCUS_RING_CLASS_NAME,
-            'aspect-4/3 cursor-zoom-in overflow-hidden rounded-xl bg-black/30 hover:[&>img]:opacity-85',
-          )}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={screenshot.url} alt="" loading="lazy" className="size-full object-cover transition-opacity" />
-        </button>
-      ))}
+    <div>
+      <h4 className={SUBHEADING_CLASS_NAME}>Уніформа</h4>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(9.375rem,100%),1fr))] gap-1.5">
+        {side.uniform.map((screenshot, index) => (
+          <button
+            key={screenshot.id}
+            type="button"
+            aria-label={`Відкрити фото уніформи ${side.name}, ${index + 1}`}
+            onClick={() => setPreviewIndex(index)}
+            className={cn(
+              FOCUS_RING_CLASS_NAME,
+              'aspect-4/3 cursor-zoom-in overflow-hidden rounded-xl bg-black/30 hover:[&>img]:opacity-85',
+            )}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={screenshot.url} alt="" loading="lazy" className="size-full object-cover transition-opacity" />
+          </button>
+        ))}
+      </div>
       <ScreenshotPreviewDialog
         open={previewIndex !== null}
         onOpenChange={open => !open && setPreviewIndex(null)}
@@ -136,12 +161,12 @@ const UniformGrid: FC<{ side: GameSide }> = ({ side }) => {
   );
 };
 
-export type FactionView = 'slots' | 'weaponry' | 'uniform';
+export type FactionView = 'slots' | 'gear';
 
-const VIEWS: Record<FactionView, { empty: string; expand?: string }> = {
-  slots: { empty: 'Слоти для цієї версії місії не додано.', expand: 'Показати всі групи' },
-  weaponry: { empty: 'Озброєння не додано.', expand: 'Показати все озброєння' },
-  uniform: { empty: 'Уніформу не додано.' },
+/** `list` — довгий список, який спочатку показуємо частково. */
+const VIEWS: Record<FactionView, { list: 'slots' | 'weaponry'; empty: string; expand: string }> = {
+  slots: { list: 'slots', empty: 'Слоти для цієї версії місії не додано.', expand: 'Показати всі групи' },
+  gear: { list: 'weaponry', empty: 'Озброєння та уніформу не додано.', expand: 'Показати все озброєння' },
 };
 
 type GameFactionsProps = {
@@ -151,13 +176,18 @@ type GameFactionsProps = {
   initialKey: GameSide['key'];
 };
 
-/** Слоти, озброєння або уніформа кожної фракції: на телефоні одна з перемикачем, далі всі поруч. */
+/** Слоти або озброєння з уніформою кожної фракції: на телефоні одна з перемикачем, далі всі поруч. */
 export const GameFactions: FC<GameFactionsProps> = ({ sides, view, initialKey }) => {
   const [activeKey, setActiveKey] = useState(initialKey);
   const [isExpanded, setIsExpanded] = useState(false);
-  const { empty, expand } = VIEWS[view];
+  const { list, empty, expand } = VIEWS[view];
+  const { hasWeaponry, hasUniform } = getMissionGear(sides);
+  const isGear = view === 'gear';
+  const hasLongList = sides.some(side => side[list].length > VISIBLE_ROWS);
 
-  if (sides.every(side => side[view].length === 0)) return <p className={BLOCK_CLASS_NAME}>{empty}</p>;
+  if (sides.every(side => side[list].length === 0) && !(isGear && hasUniform)) {
+    return <p className={BLOCK_CLASS_NAME}>{empty}</p>;
+  }
 
   const toggle = (event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
@@ -190,8 +220,8 @@ export const GameFactions: FC<GameFactionsProps> = ({ sides, view, initialKey })
 
       <div className={getFactionGridClassName(sides.length)}>
         {sides.map(side => {
-          const count = side[view].length;
-          const isLong = Boolean(expand) && count > VISIBLE_ROWS;
+          const count = side[list].length;
+          const isLong = count > VISIBLE_ROWS;
           const limit = isLong && !isExpanded ? VISIBLE_ROWS : count;
 
           return (
@@ -201,12 +231,16 @@ export const GameFactions: FC<GameFactionsProps> = ({ sides, view, initialKey })
               className={cn(
                 CARD_CLASS_NAME,
                 'flex min-w-0 flex-col gap-2.5 p-2.5',
+                isGear && [
+                  'md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:gap-3',
+                  GEAR_ROWS_CLASS_NAME[Number(hasWeaponry) + Number(hasUniform) + Number(hasLongList)],
+                ],
                 side.key !== activeKey && 'max-md:hidden',
               )}>
-              {count === 0 && <p className="p-2 text-zinc-400">Нічого не додано.</p>}
-              {count > 0 && view === 'slots' && <SlotRows side={side} limit={limit} />}
-              {count > 0 && view === 'weaponry' && <WeaponryRows side={side} limit={limit} />}
-              {count > 0 && view === 'uniform' && <UniformGrid side={side} />}
+              {!isGear && count === 0 && <p className={EMPTY_CLASS_NAME}>Нічого не додано.</p>}
+              {!isGear && count > 0 && <SlotRows side={side} limit={limit} />}
+              {isGear && hasWeaponry && <WeaponryRows side={side} limit={limit} />}
+              {isGear && hasUniform && <UniformGrid side={side} />}
               {isLong && (
                 <button
                   type="button"
